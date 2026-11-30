@@ -1,0 +1,50 @@
+.payment-button {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border: 1px solid #d6dae6;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a2340;
+  font-size: 13px;
+  font-weight: 700;
+}
+.payment-button:hover:not(:disabled) { background: #f4f5fa; }
+.payment-button:focus-visible { outline: 2px solid #ac9cff; outline-offset: 2px; }
+.payment-button:disabled { opacity: .6; cursor: not-allowed; }
+.payment-button--solid { border-color: #7661d7; background: #7661d7; color: #fff; }
+.payment-button--solid:hover:not(:disabled) { background: #6450c4; }
+
+.payment-tag {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #7a5600;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.payment-form {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.payment-form label { flex: 1 1 100%; font-size: 13px; font-weight: 700; color: #1a2340; }
+.payment-form p { flex: 1 1 100%; margin: 0; font-size: 13px; color: #4b5572; }
+.payment-form input {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1px solid #d6dae6;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+}
+.payment-form .payment-error,
+.payment-error { flex-basis: 100%; margin: 0; font-size: 13px; color: #c0392b; }
+
+.payment-history { margin-top: 16px; }
+.payment-history summary { margin-bottom: 10px; font-size: 13px; font-weight: 700; color: #4b5572; cursor: pointer; }

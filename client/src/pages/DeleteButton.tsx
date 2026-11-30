@@ -6,10 +6,11 @@ interface DeleteButtonProps {
   label: string
   question: string
   compact?: boolean
+  disabledReason?: string | undefined
   onDelete: () => Promise<string | null>
 }
 
-export default function DeleteButton({ label, question, compact = false, onDelete }: DeleteButtonProps) {
+export default function DeleteButton({ label, question, compact = false, disabledReason, onDelete }: DeleteButtonProps) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +29,8 @@ export default function DeleteButton({ label, question, compact = false, onDelet
         className={`delete-button${compact ? ' delete-button--compact' : ''}`}
         onClick={() => setConfirming(true)}
         aria-label={label}
-        title={label}
+        title={disabledReason ?? label}
+        disabled={Boolean(disabledReason)}
       >
         <Icon name="trash" size={16} /> {!compact && label}
       </button>
