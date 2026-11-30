@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '../store'
 import { clearProfileFeedback, deleteAccount, logout, updateProfile } from '../store/slices/authSlice'
 import NotificationsPanel from './Notifications'
 import HomePendingSummary from './HomePendingSummary'
+import HomeStats from './HomeStats'
 import './Home.css'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -280,11 +281,9 @@ export default function Home({ firstName, onOpenGroup }: HomeProps) {
           <HomePendingSummary onOpenGroup={onOpenGroup} />
         </div>
 
-        <section className="home-stats" aria-labelledby="stats-title">
-          <span className="home-stats__icon" aria-hidden="true"><Icon name="chart" size={26} /></span>
-          <h2 id="stats-title">Tus estadísticas</h2>
-          <p>Aquí verás tu nivel de confianza, tus gastos del mes y más. Próximamente.</p>
-        </section>
+        <div className="home-side-column">
+          <HomeStats />
+        </div>
       </div>
     </section>
   )
