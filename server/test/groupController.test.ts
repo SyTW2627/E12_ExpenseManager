@@ -2,6 +2,9 @@ import { describe, it, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { Group } from '../src/models/group.js';
+import { Expense } from '../src/models/expense.js';
+import { Payment } from '../src/models/payment.js';
+import { Notification } from '../src/models/notification.js';
 import {
   createGroup,
   joinGroup,
@@ -431,9 +434,14 @@ describe('Controlador groupController', () => {
       assert.deepEqual(res.body, { message: 'Solo el creador puede eliminar este grupo' });
     });
 
-    it('deleteGroup debe eliminar el grupo y devolver 200 cuando lo solicita su creador', async () => {
+    it('deleteGroup debe eliminar el grupo con sus gastos, pagos y notificaciones cuando lo solicita su creador', async () => {
       let deleted = false;
+      const groupId = new Types.ObjectId();
+      const cascades = [Expense, Payment, Notification].map((m) =>
+        vi.spyOn(m as any, 'deleteMany').mockImplementation((async () => ({ deletedCount: 1 })) as any)
+      );
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
+        _id: groupId,
         name: 'Viaje a borrar',
         createdBy: new Types.ObjectId(creatorId),
         deleteOne: async () => {
@@ -451,6 +459,31 @@ describe('Controlador groupController', () => {
 
       assert.equal(res.statusCode, 200);
       assert.equal(deleted, true);
+      cascades.forEach((spy) => assert.deepEqual(spy.mock.calls, [[{ groupId }]]));
+    });
+
+    it('deleteGroup no debe eliminar el grupo si falla el borrado de sus gastos', async () => {
+      let deleted = false;
+      vi.spyOn(Expense, 'deleteMany').mockImplementation((async () => {
+        throw new Error('DB error');
+      }) as any);
+      vi.spyOn(Group, 'findById').mockImplementation((async () => ({
+        createdBy: new Types.ObjectId(creatorId),
+        deleteOne: async () => {
+          deleted = true;
+        },
+      })) as any);
+
+      const req = createMockReq({
+        user: { id: creatorId },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await deleteGroup(req, res);
+
+      assert.equal(res.statusCode, 500);
+      assert.equal(deleted, false);
     });
 
     it('deleteGroup debe devolver 500 si Group.findById falla', async () => {
