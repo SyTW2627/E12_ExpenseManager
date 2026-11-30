@@ -383,12 +383,8 @@ export const deleteExpense = async (req: AuthRequest, res: Response) => {
       return res.status(404).send({ message: 'Gasto no encontrado' });
     }
 
-    const group = await Group.findById(expense.groupId);
-    const isPayer = expense.payerId.toString() === userId;
-    const isGroupCreator = group?.createdBy.toString() === userId;
-
-    if (!isPayer && !isGroupCreator) {
-      return res.status(403).send({ message: 'Solo quien registró el gasto o el creador del grupo puede eliminarlo' });
+    if (expense.payerId.toString() !== userId) {
+      return res.status(403).send({ message: 'Solo quien pagó el gasto puede eliminarlo' });
     }
 
     await expense.deleteOne();
