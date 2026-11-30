@@ -156,6 +156,27 @@ export const createGroup = createAsyncThunk<Group, CreateGroupArgs, { rejectValu
   }
 )
 
+export const deleteGroup = createAsyncThunk<string, { token: string; groupId: string }, { rejectValue: string }>(
+  'groups/deleteGroup',
+  async ({ token, groupId }, { rejectWithValue }) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/groups/${encodeURIComponent(groupId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+
+      if (!response.ok) {
+        if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        const data: { message?: string } = await response.json().catch(() => ({}))
+        return rejectWithValue(data.message ?? 'No se pudo eliminar el grupo.')
+      }
+      return groupId
+    } catch {
+      return rejectWithValue('No se pudo conectar con el servidor.')
+    }
+  }
+)
+
 const groupsSlice = createSlice({
   name: 'groups',
   initialState,
@@ -214,6 +235,9 @@ const groupsSlice = createSlice({
       .addCase(createGroup.rejected, (state, action) => {
         state.creating = false
         state.createError = action.payload ?? 'Error al crear el grupo.'
+      })
+      .addCase(deleteGroup.fulfilled, (state, action) => {
+        state.items = state.items.filter((item) => item._id !== action.payload)
       })
       .addCase(logout, () => initialState)
   },

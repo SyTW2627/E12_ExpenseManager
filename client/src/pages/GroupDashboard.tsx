@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { Icon } from './AuthVisual'
 import { useAppDispatch, useAppSelector } from '../store'
-import { fetchGroupBalances, fetchGroupExpenses, type Expense } from '../store/slices/expensesSlice'
+import { deleteExpense, fetchGroupBalances, fetchGroupExpenses, type Expense } from '../store/slices/expensesSlice'
 import GroupBalances from './GroupBalances'
-import type { Group, GroupMember } from '../store/slices/groupsSlice'
+import DeleteButton from './DeleteButton'
+import { deleteGroup, type Group, type GroupMember } from '../store/slices/groupsSlice'
 import GroupExpensesChart, { type MemberPaid } from './GroupExpensesChart'
 import './GroupDashboard.css'
 
@@ -49,6 +50,21 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
   const members = group.members.filter((m): m is GroupMember => typeof m !== 'string')
   const total = expenses.reduce((acc, expense) => acc + expense.amount, 0)
 
+  const memberId = (user: GroupMember | string) => (typeof user === 'string' ? user : user._id)
+  const isCreator = memberId(group.createdBy) === currentUserId
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    const result = await dispatch(deleteExpense({ token: token ?? '', expenseId }))
+    return deleteExpense.rejected.match(result) ? result.payload ?? 'No se pudo eliminar el gasto.' : null
+  }
+
+  const handleDeleteGroup = async () => {
+    const result = await dispatch(deleteGroup({ token: token ?? '', groupId: group._id }))
+    if (deleteGroup.rejected.match(result)) return result.payload ?? 'No se pudo eliminar el grupo.'
+    onBack()
+    return null
+  }
+
   const userName = (user: GroupMember | string) => {
     const id = typeof user === 'string' ? user : user._id
     if (id === currentUserId) return 'Tú'
@@ -83,6 +99,13 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
           </div>
           {group.inviteCode && (
             <span className="group-dashboard__code" title="Código de invitación">{group.inviteCode}</span>
+          )}
+          {isCreator && (
+            <DeleteButton
+              label="Eliminar grupo"
+              question={`¿Eliminar "${group.name}"? Todos los miembros perderán el acceso al grupo y a sus gastos.`}
+              onDelete={handleDeleteGroup}
+            />
           )}
         </header>
 
@@ -141,6 +164,14 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
                   </p>
                 </div>
                 <span className="group-expense__amount">{formatMoney(expense.amount)}</span>
+                {(isCreator || memberId(expense.payerId) === currentUserId) && (
+                  <DeleteButton
+                    compact
+                    label={`Eliminar gasto ${expense.concept}`}
+                    question={`¿Eliminar "${expense.concept}"? Se recalcularán los saldos del grupo.`}
+                    onDelete={() => handleDeleteExpense(expense._id)}
+                  />
+                )}
               </li>
             ))}
           </ul>
