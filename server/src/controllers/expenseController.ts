@@ -7,7 +7,7 @@ import { Payment } from '../models/payment.js';
 import { User } from '../models/user.js';
 import { Notification, type NotificationType } from '../models/notification.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
-import { calculateBalances, simplifyDebts } from '../utils/simplifyDebts.js';
+import { calculateBalances, planSettles, simplifyDebts, toPlan } from '../utils/simplifyDebts.js';
 import { playAllOrNothing, type AllOrNothingResult } from '../utils/allOrNothing.js';
 
 /**
@@ -40,7 +40,11 @@ export const getSimplifiedExpenses = async (req: AuthRequest, res: Response) => 
 
     const memberIds = [...new Set([...group.members.map((m) => m.toString()), group.createdBy.toString()])];
     const balances = calculateBalances(expenses, payments, memberIds);
-    const transactions = simplifyDebts(balances);
+    let transactions = toPlan(group.settlement);
+    if (!planSettles(transactions, balances)) {
+      transactions = simplifyDebts(balances);
+      await Group.updateOne({ _id: group._id }, { $set: { settlement: transactions } }, { timestamps: false });
+    }
 
     // Datos básicos de los usuarios implicados para que el cliente pueda mostrarlos
     const users = await User.find({ _id: { $in: [...balances.keys()] } }, 'name email');
@@ -379,12 +383,8 @@ export const deleteExpense = async (req: AuthRequest, res: Response) => {
       return res.status(404).send({ message: 'Gasto no encontrado' });
     }
 
-    const group = await Group.findById(expense.groupId);
-    const isPayer = expense.payerId.toString() === userId;
-    const isGroupCreator = group?.createdBy.toString() === userId;
-
-    if (!isPayer && !isGroupCreator) {
-      return res.status(403).send({ message: 'Solo quien registró el gasto o el creador del grupo puede eliminarlo' });
+    if (expense.payerId.toString() !== userId) {
+      return res.status(403).send({ message: 'Solo quien pagó el gasto puede eliminarlo' });
     }
 
     await expense.deleteOne();

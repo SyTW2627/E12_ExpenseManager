@@ -3,6 +3,7 @@ import { isValidObjectId } from 'mongoose';
 import { Payment } from '../models/payment.js';
 import { Group } from '../models/group.js';
 import { Notification } from '../models/notification.js';
+import { subtractPayment, toPlan } from '../utils/simplifyDebts.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createPayment = async (req: AuthRequest, res: Response) => {
@@ -151,6 +152,16 @@ export const updatePayment = async (req: AuthRequest, res: Response) => {
 
     payment.status = 'completed';
     await payment.save();
+
+    try {
+      const group = await Group.findById(payment.groupId);
+      if (group?.settlement) {
+        const settlement = subtractPayment(toPlan(group.settlement), payment);
+        await Group.updateOne({ _id: group._id }, { $set: { settlement } }, { timestamps: false });
+      }
+    } catch {
+      // No bloquear la confirmación: si el plan no cuadra se rehace al consultar los saldos
+    }
 
     await payment.populate('payerId', 'name email');
     await payment.populate('receiverId', 'name email');

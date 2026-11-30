@@ -16,6 +16,12 @@ export interface SimplifiedTransaction {
   amount: number; // En euros, con dos decimales
 }
 
+export interface SettlementLine {
+  from: { toString(): string };
+  to: { toString(): string };
+  amount: number;
+}
+
 const toCents = (value: number) => Math.round(Number(value) * 100);
 
 const splitAmount = (totalCents: number, participants: ExpenseLike['participants']) => {
@@ -95,3 +101,37 @@ export const simplifyDebts = (balances: Map<string, number>): SimplifiedTransact
 
   return transactions;
 };
+
+/**
+ * El plan de pagos se guarda en el grupo (settlement) para que confirmar un pago no cambie a quién pagan los demás.
+ *
+ * - Al confirmar un pago se resta de su línea del plan (subtractPayment).
+ * - Al consultar los saldos se comprueba si el plan guardado sigue saldando las deudas (planSettles).
+ *   Si cuadra, se usa tal cual; si no (gasto nuevo, modificado o borrado, o pago fuera del plan),
+ *   se rehace con simplifyDebts y se vuelve a guardar.
+ */
+export const planSettles = (plan: SimplifiedTransaction[], balances: Map<string, number>): boolean => {
+  const rest = new Map(balances);
+
+  for (const { from, to, amount } of plan) {
+    const cents = toCents(amount);
+    const isDebt = (balances.get(from) ?? 0) < 0 && (balances.get(to) ?? 0) > 0;
+    if (cents <= 0 || !isDebt) return false;
+    rest.set(from, rest.get(from)! + cents);
+    rest.set(to, rest.get(to)! - cents);
+  }
+
+  return [...rest.values()].every((cents) => cents === 0);
+};
+
+export const subtractPayment = (plan: SimplifiedTransaction[], payment: PaymentLike): SimplifiedTransaction[] => {
+  const from = payment.payerId.toString();
+  const to = payment.receiverId.toString();
+
+  return plan
+    .map((t) => (t.from === from && t.to === to ? { ...t, amount: (toCents(t.amount) - toCents(payment.amount)) / 100 } : t))
+    .filter((t) => t.amount !== 0);
+};
+
+export const toPlan = (settlement: SettlementLine[] = []): SimplifiedTransaction[] =>
+  settlement.map(({ from, to, amount }) => ({ from: from.toString(), to: to.toString(), amount }));
