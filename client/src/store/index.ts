@@ -4,6 +4,7 @@ import authReducer from './slices/authSlice';
 import groupsReducer from './slices/groupsSlice';
 import expensesReducer from './slices/expensesSlice';
 import notificationsReducer from './slices/notificationsSlice';
+import paymentsReducer from './slices/paymentsSlice';
 
 export const store = configureStore({
   reducer: {
@@ -11,6 +12,7 @@ export const store = configureStore({
     groups: groupsReducer,
     expenses: expensesReducer,
     notifications: notificationsReducer,
+    payments: paymentsReducer,
   },
 });
 

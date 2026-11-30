@@ -223,6 +223,7 @@
 .group-balance,
 .group-transfer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
