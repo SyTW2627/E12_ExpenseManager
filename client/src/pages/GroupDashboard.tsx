@@ -63,6 +63,7 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
 
   const memberId = (user: GroupMember | string) => (typeof user === 'string' ? user : user._id)
   const isCreator = memberId(group.createdBy) === currentUserId
+  const hasDebts = groupBalances?.balances.some((b) => b.balance !== 0)
 
   const handleDeleteExpense = async (expenseId: string) => {
     const result = await dispatch(deleteExpense({ token: token ?? '', expenseId }))
@@ -115,6 +116,7 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
             <DeleteButton
               label="Eliminar grupo"
               question={`¿Eliminar "${group.name}"? Todos los miembros perderán el acceso al grupo y a sus gastos.`}
+              disabledReason={hasDebts ? 'Salda todas las cuentas antes de eliminar el grupo' : undefined}
               onDelete={handleDeleteGroup}
             />
           )}
@@ -184,7 +186,7 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
                   </p>
                 </div>
                 <span className="group-expense__amount">{formatMoney(expense.amount)}</span>
-                {(isCreator || memberId(expense.payerId) === currentUserId) && (
+                {memberId(expense.payerId) === currentUserId && (
                   <DeleteButton
                     compact
                     label={`Eliminar gasto ${expense.concept}`}
