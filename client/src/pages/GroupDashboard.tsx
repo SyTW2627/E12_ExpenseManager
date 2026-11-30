@@ -2,7 +2,9 @@ import { useEffect } from 'react'
 import { Icon } from './AuthVisual'
 import { useAppDispatch, useAppSelector } from '../store'
 import { deleteExpense, fetchGroupBalances, fetchGroupExpenses, type Expense } from '../store/slices/expensesSlice'
+import { fetchGroupPayments } from '../store/slices/paymentsSlice'
 import GroupBalances from './GroupBalances'
+import GroupPayments from './GroupPayments'
 import DeleteButton from './DeleteButton'
 import { deleteGroup, type Group, type GroupMember } from '../store/slices/groupsSlice'
 import GroupExpensesChart, { type MemberPaid } from './GroupExpensesChart'
@@ -39,12 +41,21 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
     if (token) void dispatch(fetchGroupExpenses({ token, groupId: group._id }))
   }, [dispatch, token, group._id])
 
+  useEffect(() => {
+    if (token) void dispatch(fetchGroupPayments({ token, groupId: group._id }))
+  }, [dispatch, token, group._id])
+
+  const paymentsState = useAppSelector((state) => state.payments)
+  const payments = paymentsState.groupId === group._id ? paymentsState.items : []
+  const paymentsReady = paymentsState.groupId === group._id && !paymentsState.loading && !paymentsState.error
+  const confirmedCount = payments.filter((p) => p.status === 'completed').length
+
   const expenses = listGroupId === group._id ? items : []
   const expensesCount = expenses.length
 
   useEffect(() => {
     if (token) void dispatch(fetchGroupBalances({ token, groupId: group._id }))
-  }, [dispatch, token, group._id, expensesCount])
+  }, [dispatch, token, group._id, expensesCount, confirmedCount])
 
   const groupBalances = balances?.groupId === group._id ? balances : null
   const members = group.members.filter((m): m is GroupMember => typeof m !== 'string')
@@ -124,15 +135,24 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
           </div>
         </dl>
 
-        {expenses.length > 0 && (
+        {(expenses.length > 0 || groupBalances?.balances.some((b) => b.balance !== 0)) && (
           <GroupBalances
             data={groupBalances}
             loading={balancesLoading}
             error={balancesError}
             currentUserId={currentUserId}
+            payments={paymentsReady ? payments : null}
             formatMoney={formatMoney}
           />
         )}
+
+        <GroupPayments
+          payments={payments}
+          error={paymentsState.error}
+          currentUserId={currentUserId}
+          formatMoney={formatMoney}
+          formatDate={formatDate}
+        />
 
         {expenses.length > 0 && <GroupExpensesChart data={chartData} formatMoney={formatMoney} />}
 

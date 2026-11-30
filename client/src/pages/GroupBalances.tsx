@@ -1,4 +1,6 @@
 import { Icon } from './AuthVisual'
+import PayDebt from './PayDebt'
+import type { Payment } from '../store/slices/paymentsSlice'
 import type { GroupBalances as GroupBalancesData } from '../store/slices/expensesSlice'
 import type { GroupMember } from '../store/slices/groupsSlice'
 
@@ -7,10 +9,11 @@ interface GroupBalancesProps {
   loading: boolean
   error: string | null
   currentUserId: string
+  payments: Payment[] | null
   formatMoney: (value: number) => string
 }
 
-export default function GroupBalances({ data, loading, error, currentUserId, formatMoney }: GroupBalancesProps) {
+export default function GroupBalances({ data, loading, error, currentUserId, payments, formatMoney }: GroupBalancesProps) {
   const displayName = (user: GroupMember) => (user._id === currentUserId ? 'Tú' : user.name ?? 'Miembro')
 
   if (!data) {
@@ -25,6 +28,16 @@ export default function GroupBalances({ data, loading, error, currentUserId, for
     const mine = (t: typeof a) => (t.from._id === currentUserId || t.to._id === currentUserId ? 0 : 1)
     return mine(a) - mine(b) || b.amount - a.amount
   })
+
+  const myPending = (payments ?? []).filter(
+    (p) => p.status === 'pending' && (typeof p.payerId === 'string' ? p.payerId : p.payerId?._id) === currentUserId
+  )
+  const pendingTotal = (receiverId?: string) =>
+    myPending
+      .filter((p) => !receiverId || (typeof p.receiverId === 'string' ? p.receiverId : p.receiverId?._id) === receiverId)
+      .reduce((acc, p) => acc + p.amount, 0)
+  const remainingFor = (receiverId: string, amount: number) =>
+    Math.round(Math.min(amount - pendingTotal(receiverId), -myBalance - pendingTotal()) * 100) / 100
 
   const summary =
     myBalance < 0
@@ -89,6 +102,14 @@ export default function GroupBalances({ data, loading, error, currentUserId, for
                   <li key={`${t.from._id}-${t.to._id}`} className={`group-transfer${involvesMe ? ' is-me' : ''}`}>
                     <span className="group-transfer__text">{sentence}</span>
                     <span className="group-transfer__amount">{formatMoney(t.amount)}</span>
+                    {payments && t.to.name && t.from._id === currentUserId && (
+                      <PayDebt
+                        groupId={data.groupId}
+                        receiver={t.to}
+                        remaining={remainingFor(t.to._id, t.amount)}
+                        formatMoney={formatMoney}
+                      />
+                    )}
                   </li>
                 )
               })}
