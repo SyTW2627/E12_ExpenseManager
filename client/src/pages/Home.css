@@ -6,6 +6,13 @@
   gap: 24px;
 }
 
+.home-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
 /* ---------- Perfil ---------- */
 .profile-panel {
   padding: clamp(20px, 3vw, 26px);
@@ -177,6 +184,148 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ---------- Pagos y cobros pendientes ---------- */
+.home-pending {
+  padding: clamp(20px, 3vw, 24px);
+  border: 1px solid #e3e6f0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(26, 35, 64, .04);
+}
+
+.home-pending__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.home-pending__header h2 { margin: 0; font-size: 17px; color: #1a2340; }
+.home-pending__header p { margin: 4px 0 0; font-size: 13px; color: #69738d; }
+
+.home-pending__total {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.home-pending__total--debt { background: #fdecea; color: #b03427; }
+.home-pending__total--credit { background: #e5f5ec; color: #17784b; }
+
+.home-pending__message {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f4f5fa;
+  font-size: 13px;
+  color: #69738d;
+}
+.home-pending__message--error { background: #fdecea; color: #c0392b; }
+
+.home-pending__note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff4d6;
+  font-size: 12px;
+  color: #7a5600;
+}
+
+.home-pending__empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #e5f5ec;
+  font-size: 13px;
+  font-weight: 600;
+  color: #17784b;
+}
+
+.home-pending__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #eef0f6;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.home-pending__list li + li { border-top: 1px solid #eef0f6; }
+
+.home-pending__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  background: #fff;
+  color: #1a2340;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.home-pending__item:hover { background: #f7f5ff; }
+.home-pending__item:focus-visible { outline: 2px solid #ac9cff; outline-offset: -2px; }
+
+.home-pending__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.home-pending__person {
+  font-size: 14px;
+  color: #4b5572;
+  overflow-wrap: anywhere;
+}
+.home-pending__person strong { color: #1a2340; }
+
+.home-pending__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.home-pending__group { font-size: 12px; font-weight: 600; color: #69738d; overflow-wrap: anywhere; }
+
+.home-pending__tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #7a5600;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.home-pending__right {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-pending__amount {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.home-pending__amount--debt { color: #b03427; }
+.home-pending__amount--credit { color: #17784b; }
+
+.home-pending__arrow {
+  display: inline-grid;
+  place-items: center;
+  color: #8a93ab;
+  transition: transform .15s ease, color .15s ease;
+}
+.home-pending__item:hover .home-pending__arrow { transform: translateX(2px); color: #7661d7; }
 
 /* ---------- Estadísticas (pendiente) ---------- */
 .home-stats {
