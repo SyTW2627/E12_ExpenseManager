@@ -3,6 +3,7 @@ import { Group } from '../models/group.js';
 import { Expense } from '../models/expense.js';
 import { Payment } from '../models/payment.js';
 import { Notification } from '../models/notification.js';
+import { calculateBalances } from '../utils/simplifyDebts.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createGroup = async (req: AuthRequest, res: Response) => {
@@ -168,6 +169,12 @@ export const deleteGroup = async (req: AuthRequest, res: Response) => {
     // Solo el creador del grupo puede eliminarlo
     if (group.createdBy.toString() !== userId) {
       return res.status(403).send({ message: 'Solo el creador puede eliminar este grupo' });
+    }
+
+    const expenses = await Expense.find({ groupId: group._id });
+    const payments = await Payment.find({ groupId: group._id, status: 'completed' });
+    if ([...calculateBalances(expenses, payments).values()].some((cents) => cents !== 0)) {
+      return res.status(409).send({ message: 'No se puede eliminar el grupo mientras queden cuentas por saldar' });
     }
 
     await Expense.deleteMany({ groupId: group._id });
