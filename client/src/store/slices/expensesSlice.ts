@@ -53,6 +53,9 @@ interface ExpensesState {
   balances: GroupBalances | null
   balancesLoading: boolean
   balancesError: string | null
+  allBalances: Record<string, GroupBalances>
+  allBalancesLoading: boolean
+  allBalancesError: string | null
   items: Expense[]
   listGroupId: string | null
   loading: boolean
@@ -66,6 +69,9 @@ const initialState: ExpensesState = {
   balances: null,
   balancesLoading: false,
   balancesError: null,
+  allBalances: {},
+  allBalancesLoading: false,
+  allBalancesError: null,
   items: [],
   listGroupId: null,
   loading: false,
@@ -75,34 +81,61 @@ const initialState: ExpensesState = {
   createMessage: null,
 }
 
+async function requestGroupBalances(token: string, groupId: string): Promise<GroupBalances> {
+  let response: Response
+  try {
+    response = await fetch(
+      `http://localhost:5000/api/expenses/simplified/${encodeURIComponent(groupId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
+  } catch {
+    throw new Error('No se pudo conectar con el servidor.')
+  }
+
+  const data: unknown = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+    }
+    const message = (data as { message?: string } | null)?.message
+    throw new Error(message ?? 'No se pudieron calcular los saldos del grupo.')
+  }
+
+  const result = data as Partial<GroupBalances> | null
+  if (!result || !Array.isArray(result.balances) || !Array.isArray(result.transactions)) {
+    throw new Error('La respuesta del servidor no es válida.')
+  }
+  return { groupId, balances: result.balances, transactions: result.transactions }
+}
+
 export const fetchGroupBalances = createAsyncThunk<
   GroupBalances,
   { token: string; groupId: string },
   { rejectValue: string }
 >('expenses/fetchGroupBalances', async ({ token, groupId }, { rejectWithValue }) => {
   try {
-    const response = await fetch(
-      `http://localhost:5000/api/expenses/simplified/${encodeURIComponent(groupId)}`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    )
+    return await requestGroupBalances(token, groupId)
+  } catch (err) {
+    return rejectWithValue(err instanceof Error ? err.message : 'No se pudieron calcular los saldos del grupo.')
+  }
+})
 
-    const data: unknown = await response.json().catch(() => null)
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
-      }
-      const message = (data as { message?: string } | null)?.message
-      return rejectWithValue(message ?? 'No se pudieron calcular los saldos del grupo.')
+export const fetchAllGroupBalances = createAsyncThunk<
+  Record<string, GroupBalances>,
+  { token: string; groupIds: string[] },
+  { rejectValue: string }
+>('expenses/fetchAllGroupBalances', async ({ token, groupIds }, { rejectWithValue }) => {
+  if (groupIds.length === 0) return {}
+  try {
+    const results = await Promise.all(groupIds.map((groupId) => requestGroupBalances(token, groupId)))
+    const record: Record<string, GroupBalances> = {}
+    for (const item of results) {
+      record[item.groupId] = item
     }
-
-    const result = data as Partial<GroupBalances> | null
-    if (!result || !Array.isArray(result.balances) || !Array.isArray(result.transactions)) {
-      return rejectWithValue('La respuesta del servidor no es válida.')
-    }
-    return { groupId, balances: result.balances, transactions: result.transactions }
-  } catch {
-    return rejectWithValue('No se pudo conectar con el servidor.')
+    return record
+  } catch (err) {
+    return rejectWithValue(err instanceof Error ? err.message : 'No se pudieron calcular los saldos de tus grupos.')
   }
 })
 
@@ -222,10 +255,23 @@ const expensesSlice = createSlice({
       .addCase(fetchGroupBalances.fulfilled, (state, action) => {
         state.balancesLoading = false
         state.balances = action.payload
+        state.allBalances[action.payload.groupId] = action.payload
       })
       .addCase(fetchGroupBalances.rejected, (state, action) => {
         state.balancesLoading = false
         state.balancesError = action.payload ?? 'Error al cargar los saldos.'
+      })
+      .addCase(fetchAllGroupBalances.pending, (state) => {
+        state.allBalancesLoading = true
+        state.allBalancesError = null
+      })
+      .addCase(fetchAllGroupBalances.fulfilled, (state, action) => {
+        state.allBalancesLoading = false
+        state.allBalances = action.payload
+      })
+      .addCase(fetchAllGroupBalances.rejected, (state, action) => {
+        state.allBalancesLoading = false
+        state.allBalancesError = action.payload ?? 'Error al cargar los saldos.'
       })
       .addCase(fetchGroupExpenses.pending, (state, action) => {
         state.loading = true

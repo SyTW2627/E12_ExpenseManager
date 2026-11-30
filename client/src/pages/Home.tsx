@@ -3,6 +3,7 @@ import { Icon } from './AuthVisual'
 import { useAppDispatch, useAppSelector } from '../store'
 import { clearProfileFeedback, deleteAccount, logout, updateProfile } from '../store/slices/authSlice'
 import NotificationsPanel from './Notifications'
+import HomePendingSummary from './HomePendingSummary'
 import './Home.css'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -274,7 +275,10 @@ export default function Home({ firstName, onOpenGroup }: HomeProps) {
       </header>
 
       <div className="home-layout">
-        <ProfilePanel />
+        <div className="home-column">
+          <ProfilePanel />
+          <HomePendingSummary onOpenGroup={onOpenGroup} />
+        </div>
 
         <section className="home-stats" aria-labelledby="stats-title">
           <span className="home-stats__icon" aria-hidden="true"><Icon name="chart" size={26} /></span>
