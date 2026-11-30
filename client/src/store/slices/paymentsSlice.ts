@@ -19,6 +19,9 @@ interface PaymentsState {
   groupId: string | null
   loading: boolean
   error: string | null
+  userItems: Payment[]
+  userLoading: boolean
+  userError: string | null
 }
 
 const initialState: PaymentsState = {
@@ -26,6 +29,9 @@ const initialState: PaymentsState = {
   groupId: null,
   loading: false,
   error: null,
+  userItems: [],
+  userLoading: false,
+  userError: null,
 }
 
 async function request<T>(token: string, path: string, fallback: string, method = 'GET', body?: unknown) {
@@ -50,6 +56,11 @@ export const fetchGroupPayments = createAsyncThunk<Payment[], { token: string; g
   'payments/fetchGroupPayments',
   ({ token, groupId }) =>
     request<Payment[]>(token, `?groupId=${encodeURIComponent(groupId)}`, 'No se pudieron obtener los pagos.')
+)
+
+export const fetchUserPayments = createAsyncThunk<Payment[], { token: string }>(
+  'payments/fetchUserPayments',
+  ({ token }) => request<Payment[]>(token, '', 'No se pudieron obtener los pagos pendientes.')
 )
 
 export const createPayment = createAsyncThunk<
@@ -94,15 +105,33 @@ const paymentsSlice = createSlice({
         state.loading = false
         state.error = action.error.message ?? 'No se pudieron obtener los pagos.'
       })
+      .addCase(fetchUserPayments.pending, (state) => {
+        state.userLoading = true
+        state.userError = null
+      })
+      .addCase(fetchUserPayments.fulfilled, (state, action) => {
+        state.userLoading = false
+        state.userItems = action.payload
+      })
+      .addCase(fetchUserPayments.rejected, (state, action) => {
+        state.userLoading = false
+        state.userError = action.error.message ?? 'No se pudieron obtener los pagos pendientes.'
+      })
       .addCase(createPayment.fulfilled, (state, action) => {
         if (action.payload.groupId === state.groupId) state.items.push(action.payload)
+        if (!state.userItems.some((item) => item._id === action.payload._id)) {
+          state.userItems.push(action.payload)
+        }
       })
       .addCase(confirmPayment.fulfilled, (state, action) => {
         const index = state.items.findIndex((item) => item._id === action.payload._id)
         if (index >= 0) state.items[index] = action.payload
+        const userIndex = state.userItems.findIndex((item) => item._id === action.payload._id)
+        if (userIndex >= 0) state.userItems[userIndex] = action.payload
       })
       .addCase(cancelPayment.fulfilled, (state, action) => {
         state.items = state.items.filter((item) => item._id !== action.payload._id)
+        state.userItems = state.userItems.filter((item) => item._id !== action.payload._id)
       })
       .addCase(logout, () => initialState)
   },
