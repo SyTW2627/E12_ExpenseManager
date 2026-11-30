@@ -6,6 +6,7 @@ interface GroupDocumentInterface extends Document {
   createdBy: Types.ObjectId;
   members: Types.ObjectId[];
   inviteCode: string;
+  settlement?: { from: Types.ObjectId; to: Types.ObjectId; amount: number }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -32,6 +33,15 @@ const GroupSchema = new Schema<GroupDocumentInterface>({
   inviteCode: {
     type: String,
     unique: true, // Debe ser único
+  },
+  settlement: {
+    type: [{
+      _id: false,
+      from: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+      to: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+      amount: { type: Number, required: true },
+    }],
+    default: undefined,
   },
 }, { timestamps: true });
 

@@ -16,6 +16,7 @@ import { createMockReq, createMockRes } from './helpers/mockExpress.js';
 describe('Controlador paymentController', () => {
   beforeEach(() => {
     vi.spyOn(Notification, 'create').mockResolvedValue({} as any);
+    vi.spyOn(Group, 'findById').mockResolvedValue(null);
   });
 
   afterEach(() => {
