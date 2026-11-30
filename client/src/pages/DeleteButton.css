@@ -1,0 +1,35 @@
+.delete-button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid #f1c4bf;
+  border-radius: 10px;
+  background: #fff;
+  color: #c0392b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.delete-button:hover:not(:disabled) { background: #fdecea; }
+.delete-button:focus-visible { outline: 2px solid #ac9cff; outline-offset: 2px; }
+.delete-button:disabled { opacity: .6; cursor: not-allowed; }
+.delete-button--compact { padding: 8px; }
+.delete-button--solid { border-color: #c0392b; background: #c0392b; color: #fff; }
+.delete-button--solid:hover:not(:disabled) { background: #a93226; }
+.delete-button--cancel { border-color: #d6dae6; color: #1a2340; }
+.delete-button--cancel:hover:not(:disabled) { background: #f4f5fa; }
+
+.delete-confirm {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdf3f2;
+}
+.delete-confirm p { flex: 1 1 220px; margin: 0; font-size: 13px; font-weight: 700; color: #c0392b; overflow-wrap: anywhere; }
+.delete-confirm .delete-confirm__error { flex-basis: 100%; font-weight: 400; }

@@ -21,6 +21,7 @@
 
 .group-dashboard__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 16px;
   max-width: 820px;
@@ -122,6 +123,7 @@
 
 .group-expense {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   padding: 16px 20px;

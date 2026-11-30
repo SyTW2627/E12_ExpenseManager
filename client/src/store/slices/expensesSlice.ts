@@ -170,6 +170,27 @@ export const createExpense = createAsyncThunk<
   }
 })
 
+export const deleteExpense = createAsyncThunk<string, { token: string; expenseId: string }, { rejectValue: string }>(
+  'expenses/deleteExpense',
+  async ({ token, expenseId }, { rejectWithValue }) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/expenses/${encodeURIComponent(expenseId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+
+      if (!response.ok) {
+        if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        const data: { message?: string } = await response.json().catch(() => ({}))
+        return rejectWithValue(data.message ?? 'No se pudo eliminar el gasto.')
+      }
+      return expenseId
+    } catch {
+      return rejectWithValue('No se pudo conectar con el servidor.')
+    }
+  }
+)
+
 const expensesSlice = createSlice({
   name: 'expenses',
   initialState,
@@ -227,6 +248,9 @@ const expensesSlice = createSlice({
       .addCase(createExpense.rejected, (state, action) => {
         state.creating = false
         state.createError = action.payload ?? 'Error al crear el gasto.'
+      })
+      .addCase(deleteExpense.fulfilled, (state, action) => {
+        state.items = state.items.filter((item) => item._id !== action.payload)
       })
       .addCase(logout, () => initialState)
   },
