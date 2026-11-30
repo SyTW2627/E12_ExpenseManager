@@ -1,5 +1,8 @@
 import type { Response } from 'express';
 import { Group } from '../models/group.js';
+import { Expense } from '../models/expense.js';
+import { Payment } from '../models/payment.js';
+import { Notification } from '../models/notification.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createGroup = async (req: AuthRequest, res: Response) => {
@@ -167,6 +170,9 @@ export const deleteGroup = async (req: AuthRequest, res: Response) => {
       return res.status(403).send({ message: 'Solo el creador puede eliminar este grupo' });
     }
 
+    await Expense.deleteMany({ groupId: group._id });
+    await Payment.deleteMany({ groupId: group._id });
+    await Notification.deleteMany({ groupId: group._id });
     await group.deleteOne();
     res.status(200).send(group);
   } catch (error) {
