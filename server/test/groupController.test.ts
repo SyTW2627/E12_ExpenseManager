@@ -1,4 +1,4 @@
-import { describe, it, afterEach, vi } from 'vitest';
+import { describe, it, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { Group } from '../src/models/group.js';
@@ -304,6 +304,11 @@ describe('Controlador groupController', () => {
   });
 
   describe('updateGroup y deleteGroup', () => {
+    beforeEach(() => {
+      vi.spyOn(Expense, 'find').mockResolvedValue([]);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+    });
+
     it('updateGroup debe devolver 400 si se intenta actualizar un campo no permitido', async () => {
       const req = createMockReq({
         user: { id: creatorId },
@@ -460,6 +465,35 @@ describe('Controlador groupController', () => {
       assert.equal(res.statusCode, 200);
       assert.equal(deleted, true);
       cascades.forEach((spy) => assert.deepEqual(spy.mock.calls, [[{ groupId }]]));
+    });
+
+    it('deleteGroup debe devolver 409 mientras queden cuentas por saldar y 200 cuando estén saldadas', async () => {
+      const groupId = new Types.ObjectId();
+      const expense: any = { payerId: creatorId, amount: 20, participants: [{ userId: memberId, share: 100 }] };
+      const deletes = [Expense, Payment, Notification].map((m) =>
+        vi.spyOn(m as any, 'deleteMany').mockImplementation((async () => ({})) as any)
+      );
+      const deleteOne = vi.fn();
+      vi.spyOn(Group, 'findById').mockImplementation((async () => ({
+        _id: groupId,
+        createdBy: new Types.ObjectId(creatorId),
+        deleteOne,
+      })) as any);
+      vi.spyOn(Expense, 'find').mockResolvedValue([expense]);
+      const payments = vi.spyOn(Payment, 'find');
+
+      for (const [paid, status] of [[0, 409], [19.99, 409], [20, 200]] as const) {
+        payments.mockResolvedValue(paid ? [{ payerId: memberId, receiverId: creatorId, amount: paid } as any] : []);
+        const res = createMockRes();
+        await deleteGroup(createMockReq({ user: { id: creatorId }, params: { id: groupId.toString() } }), res);
+
+        assert.equal(res.statusCode, status);
+        if (status === 409) {
+          assert.deepEqual(res.body, { message: 'No se puede eliminar el grupo mientras queden cuentas por saldar' });
+        }
+        [...deletes, deleteOne].forEach((spy) => assert.equal(spy.mock.calls.length, status === 200 ? 1 : 0));
+      }
+      assert.deepEqual(payments.mock.calls[0], [{ groupId, status: 'completed' }]);
     });
 
     it('deleteGroup no debe eliminar el grupo si falla el borrado de sus gastos', async () => {

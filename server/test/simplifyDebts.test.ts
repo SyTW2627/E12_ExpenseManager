@@ -1,12 +1,14 @@
-import { describe, it, afterEach, vi } from 'vitest';
+import { describe, it, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { Expense } from '../src/models/expense.js';
 import { Group } from '../src/models/group.js';
 import { Payment } from '../src/models/payment.js';
 import { User } from '../src/models/user.js';
-import { calculateBalances, simplifyDebts } from '../src/utils/simplifyDebts.js';
+import { calculateBalances, planSettles, simplifyDebts, subtractPayment } from '../src/utils/simplifyDebts.js';
 import { getSimplifiedExpenses } from '../src/controllers/expenseController.js';
+import { updatePayment } from '../src/controllers/paymentController.js';
+import { Notification } from '../src/models/notification.js';
 import { createMockReq, createMockRes } from './helpers/mockExpress.js';
 
 const sumBalances = (balances: Map<string, number>) => [...balances.values()].reduce((a, b) => a + b, 0);
@@ -122,6 +124,10 @@ describe('Utilidad simplifyDebts', () => {
 });
 
 describe('Controlador getSimplifiedExpenses', () => {
+  beforeEach(() => {
+    vi.spyOn(Group, 'updateOne').mockResolvedValue({} as any);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -241,5 +247,182 @@ describe('Controlador getSimplifiedExpenses', () => {
     await getSimplifiedExpenses(req, res);
 
     assert.equal(res.statusCode, 500);
+  });
+});
+
+describe('Plan de pagos del grupo', () => {
+  const [a, b, c, d, e] = Array.from({ length: 5 }, () => new Types.ObjectId().toString()) as [string, string, string, string, string];
+  const groupId = new Types.ObjectId();
+  const owes = (from: string, to: string, amount: number) => ({ payerId: to, amount, participants: [{ userId: from, share: 100 }] });
+  const paid = (from: string, to: string, amount: number) => ({ payerId: from, receiverId: to, amount });
+  const line = (from: string, to: string, amount: number) => ({ from, to, amount });
+  const plan = [line(a, c, 11), line(b, d, 8), line(b, e, 3.5), line(a, e, 1)];
+
+  let expenses: any[];
+  let payments: any[];
+  let group: any;
+  let saves: number;
+
+  beforeEach(() => {
+    expenses = [owes(a, c, 11), owes(a, e, 1), owes(b, d, 8), owes(b, e, 3.5)];
+    payments = [];
+    saves = 0;
+    group = { _id: groupId, createdBy: a, members: [a, b, c, d, e] };
+    vi.spyOn(Group, 'findById').mockImplementation((async () => group) as any);
+    vi.spyOn(Group, 'updateOne').mockImplementation((async (_filter: any, update: any) => {
+      saves += 1;
+      group.settlement = update.$set.settlement.map((t: any) => ({
+        from: new Types.ObjectId(t.from), to: new Types.ObjectId(t.to), amount: t.amount,
+      }));
+    }) as any);
+    vi.spyOn(Expense, 'find').mockImplementation((async () => expenses) as any);
+    vi.spyOn(Payment, 'find').mockImplementation((async () => payments) as any);
+    vi.spyOn(User, 'find').mockImplementation((async () => []) as any);
+    vi.spyOn(Notification, 'create').mockResolvedValue({} as any);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const view = async () => {
+    const res = createMockRes();
+    await getSimplifiedExpenses(createMockReq({ user: { id: a }, params: { groupId: groupId.toString() } }), res);
+    assert.equal(res.statusCode, 200);
+    return res.body.transactions.map((t: any) => line(t.from._id, t.to._id, t.amount));
+  };
+
+  const confirm = async (from: string, to: string, amount: number) => {
+    const payment: any = {
+      groupId, payerId: new Types.ObjectId(from), receiverId: new Types.ObjectId(to), amount, status: 'pending',
+      save: async () => payment, populate: async () => payment,
+    };
+    vi.spyOn(Payment, 'findById').mockImplementation((async () => payment) as any);
+    const res = createMockRes();
+    await updatePayment(createMockReq({ user: { id: to }, params: { id: 'x' }, body: { status: 'completed' } }), res);
+    assert.equal(res.statusCode, 200);
+    payments.push(paid(from, to, amount));
+  };
+
+  const currentBalances = () => calculateBalances(expenses, payments, group.members);
+
+  it('la primera consulta crea y guarda el plan, y las siguientes lo reutilizan', async () => {
+    assert.deepEqual(await view(), plan);
+    assert.deepEqual(await view(), plan);
+    assert.equal(saves, 1);
+  });
+
+  it('un grupo sin deudas no guarda nada', async () => {
+    expenses = [];
+    assert.deepEqual(await view(), []);
+    assert.equal(saves, 0);
+  });
+
+  it('confirmar un pago solo elimina su línea y no cambia a quién pagan los demás', async () => {
+    await view();
+    await confirm(a, e, 1);
+
+    assert.deepEqual(await view(), plan.slice(0, 3));
+    assert.notDeepEqual(simplifyDebts(currentBalances()), plan.slice(0, 3));
+    assert.equal(saves, 2);
+  });
+
+  it('confirmar un pago parcial solo reduce el importe de su línea', async () => {
+    await view();
+    await confirm(b, d, 2.75);
+    await confirm(b, d, 0.1);
+
+    assert.deepEqual(await view(), [plan[0], line(b, d, 5.15), plan[2], plan[3]]);
+  });
+
+  it('pagando el plan en cualquier orden se conserva el resto hasta quedar saldado', async () => {
+    for (const order of [[0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]]) {
+      payments = [];
+      delete group.settlement;
+      await view();
+      const left = new Set(order);
+      for (const index of order) {
+        const t = plan[index]!;
+        await confirm(t.from, t.to, t.amount);
+        left.delete(index);
+        assert.deepEqual(await view(), plan.filter((_, i) => left.has(i)));
+      }
+    }
+  });
+
+  it('cambiar el concepto de un gasto o que se una un miembro no rehace el plan', async () => {
+    await view();
+    await confirm(a, e, 1);
+    expenses = expenses.map((x) => ({ ...x, concept: 'Otro', updatedAt: new Date() }));
+    group.members = [...group.members, new Types.ObjectId().toString()];
+
+    assert.deepEqual(await view(), plan.slice(0, 3));
+    assert.equal(saves, 2);
+  });
+
+  it('añadir, modificar o borrar un gasto rehace y guarda el plan', async () => {
+    const changes = [
+      () => { expenses = [...expenses, owes(c, a, 11)]; },
+      () => { expenses = [owes(a, c, 20), ...expenses.slice(1)]; },
+      () => { expenses = expenses.slice(1); },
+    ];
+    for (const change of changes) {
+      await view();
+      await confirm(a, e, 0.25);
+      const before = saves;
+      change();
+      const updated = await view();
+      assert.equal(saves, before + 1);
+      assert.deepEqual(updated, simplifyDebts(currentBalances()));
+      assert.deepEqual(await view(), updated);
+      assert.equal(saves, before + 1);
+    }
+  });
+
+  it('un pago que no está en el plan o supera su línea lo rehace y las cuentas cuadran', async () => {
+    for (const [from, to, amount] of [[a, d, 2], [a, e, 5]] as const) {
+      payments = [];
+      delete group.settlement;
+      await view();
+      await confirm(from, to, amount);
+
+      const updated = await view();
+      assert.deepEqual(updated, simplifyDebts(currentBalances()));
+      assert.ok(planSettles(updated, currentBalances()));
+    }
+  });
+
+  it('confirmar un pago en un grupo sin plan guardado no lo crea', async () => {
+    await confirm(a, e, 1);
+    assert.equal(saves, 0);
+  });
+
+  it('si falla al actualizar el plan el pago se confirma y el plan se rehace al consultarlo', async () => {
+    await view();
+    const update = vi.spyOn(Group, 'updateOne').mockImplementationOnce((async () => {
+      throw new Error('DB error');
+    }) as any);
+    await confirm(a, e, 1);
+
+    assert.ok(update.mock.calls.length > 0);
+    assert.deepEqual(await view(), simplifyDebts(currentBalances()));
+  });
+
+  it('planSettles rechaza importes no positivos y líneas que no corresponden a una deuda', () => {
+    const balances = new Map([[a, -500], [b, 500], [c, 0]]);
+
+    assert.equal(planSettles([line(a, b, 5)], balances), true);
+    assert.equal(planSettles([line(a, b, 4)], balances), false);
+    assert.equal(planSettles([line(a, b, 6), line(a, b, -1)], balances), false);
+    assert.equal(planSettles([line(a, b, 5), line(c, 'otro', 1)], balances), false);
+    assert.equal(planSettles([line(a, c, 5), line(c, b, 5)], balances), false);
+  });
+
+  it('subtractPayment no modifica el plan original ni las demás líneas', () => {
+    const original = [line(a, b, 0.3), line(a, c, 2)];
+
+    assert.deepEqual(subtractPayment(original, paid(a, b, 0.1)), [line(a, b, 0.2), line(a, c, 2)]);
+    assert.deepEqual(subtractPayment(original, paid(b, a, 0.1)), original);
+    assert.deepEqual(original, [line(a, b, 0.3), line(a, c, 2)]);
   });
 });

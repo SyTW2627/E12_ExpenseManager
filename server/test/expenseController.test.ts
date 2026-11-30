@@ -885,25 +885,7 @@ describe('Controlador expenseController', () => {
       assert.deepEqual(res.body, { message: 'Gasto no encontrado' });
     });
 
-    it('debe devolver 403 si quien intenta borrar no es el pagador ni el creador del grupo', async () => {
-      vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
-        groupId: new Types.ObjectId(groupId),
-        payerId: new Types.ObjectId(userB),
-      })) as any);
-      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any); // userA es el creador
-
-      const req = createMockReq({
-        user: { id: userC }, // userC no es ni pagador (userB) ni creador del grupo (userA)
-        params: { id: new Types.ObjectId().toString() },
-      });
-      const res = createMockRes();
-
-      await deleteExpense(req, res);
-
-      assert.equal(res.statusCode, 403);
-    });
-
-    it('debe eliminar el gasto y devolver 200 si lo solicita el pagador o el creador del grupo', async () => {
+    it('debe devolver 403 si quien intenta borrar no es el pagador, aunque sea el creador del grupo', async () => {
       let deleted = false;
       vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
         groupId: new Types.ObjectId(groupId),
@@ -912,10 +894,34 @@ describe('Controlador expenseController', () => {
           deleted = true;
         },
       })) as any);
-      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any); // userA es creador del grupo
+
+      for (const id of [userA, userC]) {
+        const req = createMockReq({
+          user: { id },
+          params: { id: new Types.ObjectId().toString() },
+        });
+        const res = createMockRes();
+
+        await deleteExpense(req, res);
+
+        assert.equal(res.statusCode, 403);
+        assert.deepEqual(res.body, { message: 'Solo quien pagó el gasto puede eliminarlo' });
+      }
+      assert.equal(deleted, false);
+    });
+
+    it('debe eliminar el gasto y devolver 200 si lo solicita el pagador', async () => {
+      let deleted = false;
+      vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
+        groupId: new Types.ObjectId(groupId),
+        payerId: new Types.ObjectId(userB),
+        deleteOne: async () => {
+          deleted = true;
+        },
+      })) as any);
 
       const req = createMockReq({
-        user: { id: userA },
+        user: { id: userB },
         params: { id: new Types.ObjectId().toString() },
       });
       const res = createMockRes();
