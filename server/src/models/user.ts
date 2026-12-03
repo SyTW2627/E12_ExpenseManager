@@ -7,6 +7,7 @@ interface UserDocumentInterface extends Document {
   email: string;
   password: string;
   trustScore: number;
+  avatar: string;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -40,6 +41,11 @@ const UserSchema = new Schema<UserDocumentInterface>({
     default: 100,
     min: [0, "El nivel de confianza no puede ser menor que 0"],
     max: [100, "El nivel de confianza no puede ser mayor que 100"],
+  },
+  // Foto de perfil en formato data URL (data:image/...;base64,...). Cadena vacía si no tiene foto.
+  avatar: {
+    type: String,
+    default: '',
   },
 }, { timestamps: true, }); // Creación automática de createdAt y updatedAt
 

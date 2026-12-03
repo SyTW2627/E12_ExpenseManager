@@ -7,6 +7,8 @@ import {
   getMe,
   getUserById,
   updateUser,
+  updatePassword,
+  updateAvatar,
   deleteUser,
 } from '../src/controllers/userController.js';
 import { createMockReq, createMockRes } from './helpers/mockExpress.js';
@@ -256,6 +258,236 @@ describe('Controlador userController', () => {
       await updateUser(req, res);
 
       assert.equal(res.statusCode, 400);
+    });
+  });
+
+  describe('updatePassword', () => {
+    it('debe devolver 403 si intenta cambiar la contraseña de otro usuario', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: otherUserId },
+        body: { currentPassword: 'antigua123', newPassword: 'nueva12345' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 403);
+    });
+
+    it('debe devolver 400 si faltan la contraseña actual o la nueva', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { newPassword: 'nueva12345' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 400);
+    });
+
+    it('debe devolver 400 si la nueva contraseña tiene menos de 8 caracteres', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { currentPassword: 'antigua123', newPassword: 'corta' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body.message, /al menos 8 caracteres/);
+    });
+
+    it('debe devolver 400 si la nueva contraseña es igual a la actual', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { currentPassword: 'mismapass1', newPassword: 'mismapass1' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 400);
+    });
+
+    it('debe devolver 400 si la contraseña actual no coincide', async () => {
+      const save = vi.fn();
+      vi.spyOn(User, 'findById').mockResolvedValue({
+        comparePassword: async () => false,
+        save,
+      } as any);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { currentPassword: 'incorrecta', newPassword: 'nueva12345' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.body.message, 'La contraseña actual no es correcta');
+      assert.equal(save.mock.calls.length, 0);
+    });
+
+    it('debe cambiar la contraseña con save() y devolver 200 si la actual es correcta', async () => {
+      const user: any = {
+        password: 'hash-antiguo',
+        comparePassword: async () => true,
+        save: vi.fn(async () => user),
+      };
+      vi.spyOn(User, 'findById').mockResolvedValue(user);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { currentPassword: 'antigua123', newPassword: 'nueva12345' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(user.password, 'nueva12345');
+      assert.equal(user.save.mock.calls.length, 1);
+    });
+
+    it('debe devolver 404 si el usuario no existe', async () => {
+      vi.spyOn(User, 'findById').mockResolvedValue(null);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { currentPassword: 'antigua123', newPassword: 'nueva12345' },
+      });
+      const res = createMockRes();
+
+      await updatePassword(req, res);
+
+      assert.equal(res.statusCode, 404);
+    });
+  });
+
+  describe('updateAvatar', () => {
+    const pngDataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+
+    it('debe devolver 403 si intenta cambiar la foto de otro usuario', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: otherUserId },
+        body: { avatar: pngDataUrl },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 403);
+    });
+
+    it('debe devolver 400 si el formato no es una imagen PNG, JPEG o WebP', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: 'data:image/gif;base64,R0lGODlh' },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 400);
+    });
+
+    it('debe devolver 400 si el avatar no es una cadena', async () => {
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: 123 },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 400);
+    });
+
+    it('debe devolver 413 si la imagen supera los 2 MB', async () => {
+      const bigBase64 = Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64');
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: `data:image/jpeg;base64,${bigBase64}` },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 413);
+    });
+
+    it('debe guardar la foto y devolver 200', async () => {
+      let capturedUpdate: any;
+      vi.spyOn(User, 'findByIdAndUpdate').mockImplementation(((_id: any, update: any) => {
+        capturedUpdate = update;
+        return {
+          select: async () => ({ _id: currentUserId, name: 'Álvaro', avatar: pngDataUrl }),
+        };
+      }) as any);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: pngDataUrl },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(capturedUpdate, { avatar: pngDataUrl });
+      assert.equal(res.body.avatar, pngDataUrl);
+    });
+
+    it('debe eliminar la foto si se envía null', async () => {
+      let capturedUpdate: any;
+      vi.spyOn(User, 'findByIdAndUpdate').mockImplementation(((_id: any, update: any) => {
+        capturedUpdate = update;
+        return { select: async () => ({ _id: currentUserId, avatar: '' }) };
+      }) as any);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: null },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(capturedUpdate, { avatar: '' });
+    });
+
+    it('debe devolver 404 si el usuario no existe', async () => {
+      vi.spyOn(User, 'findByIdAndUpdate').mockImplementation((() => ({
+        select: async () => null,
+      })) as any);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+        body: { avatar: pngDataUrl },
+      });
+      const res = createMockRes();
+
+      await updateAvatar(req, res);
+
+      assert.equal(res.statusCode, 404);
     });
   });
 
