@@ -17,7 +17,8 @@ import { verifyToken } from './middlewares/authMiddleware.js';
 const app = express();
 
 app.use(cors()); // Permite que el frontend  se comunique con este backend
-app.use(express.json()); // Permite leer los datos que vengan en formato JSON
+// Permite leer los datos en JSON. El límite es mayor que el por defecto para admitir fotos de perfil (máx. 2 MG)
+app.use(express.json({ limit: '3mb' }));
 
 app.use('/api/auth', authRouter);
 
