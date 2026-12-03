@@ -7,6 +7,8 @@ export interface User {
   _id?: string;
   name: string;
   email: string;
+  // Foto de perfil como data URL (data:image/...;base64,...). Cadena vacía si no tiene.
+  avatar?: string;
 }
 
 export interface AuthState {
@@ -21,6 +23,11 @@ export interface AuthState {
   profileNotice: string | null;
   deletingAccount: boolean;
   deleteError: string | null;
+  passwordSaving: boolean;
+  passwordError: string | null;
+  passwordNotice: string | null;
+  avatarSaving: boolean;
+  avatarError: string | null;
 }
 
 // Recuperar sesión en el navegador si existe
@@ -39,6 +46,11 @@ const initialState: AuthState = {
   profileNotice: null,
   deletingAccount: false,
   deleteError: null,
+  passwordSaving: false,
+  passwordError: null,
+  passwordNotice: null,
+  avatarSaving: false,
+  avatarError: null,
 };
 
 const USERS_URL = 'http://localhost:5000/api/users';
@@ -147,6 +159,73 @@ export const deleteAccount = createAsyncThunk<void, { token: string; userId: str
   }
 );
 
+// GET /api/users/me. El login no devuelve la foto, así que se carga al abrir el perfil.
+export const fetchMe = createAsyncThunk<string, { token: string }, { rejectValue: string }>(
+  'auth/fetchMe',
+  async ({ token }, { rejectWithValue }) => {
+    try {
+      const response = await fetch(`${USERS_URL}/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return rejectWithValue(data.message ?? 'No se pudo cargar tu perfil.');
+      return typeof data.avatar === 'string' ? data.avatar : '';
+    } catch {
+      return rejectWithValue('No se pudo conectar con el servidor.');
+    }
+  }
+);
+
+// PATCH /api/users/:id/password
+export const updatePassword = createAsyncThunk<
+  string,
+  { token: string; userId: string; currentPassword: string; newPassword: string },
+  { rejectValue: string }
+>('auth/updatePassword', async ({ token, userId, currentPassword, newPassword }, { rejectWithValue }) => {
+  try {
+    const response = await fetch(`${USERS_URL}/${encodeURIComponent(userId)}/password`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+      return rejectWithValue(data.message ?? 'No se pudo cambiar la contraseña.');
+    }
+
+    return data.message ?? 'Contraseña actualizada correctamente.';
+  } catch {
+    return rejectWithValue('No se pudo conectar con el servidor.');
+  }
+});
+
+// PATCH /api/users/:id/avatar. Con null se elimina la foto.
+export const updateAvatar = createAsyncThunk<
+  string,
+  { token: string; userId: string; avatar: string | null },
+  { rejectValue: string }
+>('auth/updateAvatar', async ({ token, userId, avatar }, { rejectWithValue }) => {
+  try {
+    const response = await fetch(`${USERS_URL}/${encodeURIComponent(userId)}/avatar`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ avatar }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+      return rejectWithValue(data.message ?? 'No se pudo actualizar la foto de perfil.');
+    }
+
+    return typeof data.avatar === 'string' ? data.avatar : '';
+  } catch {
+    return rejectWithValue('No se pudo conectar con el servidor.');
+  }
+});
+
 export const authSlice = createSlice({
   name: 'auth',
   initialState,
@@ -162,6 +241,9 @@ export const authSlice = createSlice({
       state.profileError = null;
       state.profileNotice = null;
       state.deleteError = null;
+      state.passwordError = null;
+      state.passwordNotice = null;
+      state.avatarError = null;
     },
     clearFeedback: (state) => {
       state.error = null;
@@ -171,6 +253,9 @@ export const authSlice = createSlice({
       state.profileError = null;
       state.profileNotice = null;
       state.deleteError = null;
+      state.passwordError = null;
+      state.passwordNotice = null;
+      state.avatarError = null;
     },
   },
   extraReducers: (builder) => {
@@ -245,6 +330,46 @@ export const authSlice = createSlice({
       .addCase(deleteAccount.rejected, (state, action) => {
         state.deletingAccount = false;
         state.deleteError = action.payload ?? 'No se pudo eliminar la cuenta.';
+      });
+
+    // Foto de perfil
+    builder
+      .addCase(fetchMe.fulfilled, (state, action) => {
+        if (state.user) {
+          state.user = { ...state.user, avatar: action.payload };
+          localStorage.setItem('user', JSON.stringify(state.user));
+        }
+      })
+      .addCase(updateAvatar.pending, (state) => {
+        state.avatarSaving = true;
+        state.avatarError = null;
+      })
+      .addCase(updateAvatar.fulfilled, (state, action) => {
+        state.avatarSaving = false;
+        if (state.user) {
+          state.user = { ...state.user, avatar: action.payload };
+          localStorage.setItem('user', JSON.stringify(state.user));
+        }
+      })
+      .addCase(updateAvatar.rejected, (state, action) => {
+        state.avatarSaving = false;
+        state.avatarError = action.payload ?? 'No se pudo actualizar la foto de perfil.';
+      });
+
+    // Contraseña
+    builder
+      .addCase(updatePassword.pending, (state) => {
+        state.passwordSaving = true;
+        state.passwordError = null;
+        state.passwordNotice = null;
+      })
+      .addCase(updatePassword.fulfilled, (state, action) => {
+        state.passwordSaving = false;
+        state.passwordNotice = action.payload;
+      })
+      .addCase(updatePassword.rejected, (state, action) => {
+        state.passwordSaving = false;
+        state.passwordError = action.payload ?? 'No se pudo cambiar la contraseña.';
       });
   },
 });
