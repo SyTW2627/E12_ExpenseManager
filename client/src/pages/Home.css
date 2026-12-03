@@ -96,6 +96,19 @@
   vertical-align: middle;
 }
 .profile-avatar__button:disabled { opacity: .55; cursor: not-allowed; }
+.profile-avatar__button:hover:not(:disabled) { background: #f7f5ff; }
+.profile-avatar__button--remove { color: #c0392b; border-color: #f1c4bf; }
+.profile-avatar__button--remove:hover:not(:disabled) { background: #fdecea; }
+
+.profile-avatar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-avatar__actions .profile-feedback { width: 100%; margin-top: 8px; }
+
+.profile-avatar__image--photo {
+  display: block;
+  padding: 0;
+  object-fit: cover;
+  background: #f4f5fa;
+}
 
 
 .profile-section { margin-top: 22px; }
