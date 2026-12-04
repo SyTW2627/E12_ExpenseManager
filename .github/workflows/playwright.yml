@@ -39,19 +39,19 @@ jobs:
 
       - name: Install server dependencies
         working-directory: server
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Install client dependencies
         working-directory: client
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Install Playwright Chromium
         working-directory: client
-        run: npx playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
         working-directory: client
-        run: npx playwright test --project=chromium
+        run: ./node_modules/.bin/playwright test --project=chromium
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
