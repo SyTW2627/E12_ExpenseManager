@@ -75,7 +75,11 @@ function GroupCard({ group, color, onOpen }: GroupCardProps) {
         <div className="groups-card__people">
           <ul className="groups-card__avatars" aria-label="Miembros">
             {visible.map((member) => (
-              <li key={member._id} className="groups-card__avatar" title={member.name}>
+              <li
+                key={member._id}
+                className="groups-card__avatar"
+                title={'trustScore' in member && member.trustScore !== undefined ? `${member.name} · confianza ${member.trustScore}` : member.name}
+              >
                 {initials(member.name)}
               </li>
             ))}
