@@ -2,6 +2,10 @@ import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/tool
 
 const API_BASE_URL = 'http://localhost:5000/api/auth';
 
+// Mensaje que muestran todas las peticiones cuando el token ya no es válido.
+// El store cierra la sesión automáticamente al recibirlo (ver store/index.ts).
+export const SESSION_EXPIRED_MESSAGE = 'Tu sesión ha caducado. Vuelve a iniciar sesión.';
+
 export interface User {
   id?: string;
   _id?: string;
@@ -9,6 +13,8 @@ export interface User {
   email: string;
   // Foto de perfil como data URL (data:image/...;base64,...). Cadena vacía si no tiene.
   avatar?: string;
+  // Puntuación de confianza (0-100), calculada por el servidor
+  trustScore?: number;
 }
 
 export interface AuthState {
@@ -127,7 +133,7 @@ export const updateProfile = createAsyncThunk<
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
       if (data.code === 11000) return rejectWithValue('Ese correo electrónico ya está en uso.');
       return rejectWithValue(data.message ?? 'No se pudo actualizar el perfil.');
     }
@@ -150,7 +156,7 @@ export const deleteAccount = createAsyncThunk<void, { token: string; userId: str
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+        if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
         return rejectWithValue(data.message ?? 'No se pudo eliminar la cuenta.');
       }
     } catch {
@@ -159,17 +165,24 @@ export const deleteAccount = createAsyncThunk<void, { token: string; userId: str
   }
 );
 
-// GET /api/users/me. El login no devuelve la foto, así que se carga al abrir el perfil.
-export const fetchMe = createAsyncThunk<string, { token: string }, { rejectValue: string }>(
-  'auth/fetchMe',
-  async ({ token }, { rejectWithValue }) => {
+// GET /api/users/me. Devuelve la foto y la puntuación de confianza actualizadas.
+// El login no devuelve la foto, así que se carga al abrir el inicio.
+export const fetchMe = createAsyncThunk<
+  { avatar: string; trustScore: number | undefined },
+  { token: string },
+  { rejectValue: string }
+>('auth/fetchMe', async ({ token }, { rejectWithValue }) => {
     try {
       const response = await fetch(`${USERS_URL}/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
       if (!response.ok) return rejectWithValue(data.message ?? 'No se pudo cargar tu perfil.');
-      return typeof data.avatar === 'string' ? data.avatar : '';
+      return {
+        avatar: typeof data.avatar === 'string' ? data.avatar : '',
+        trustScore: typeof data.trustScore === 'number' ? data.trustScore : undefined,
+      };
     } catch {
       return rejectWithValue('No se pudo conectar con el servidor.');
     }
@@ -191,7 +204,7 @@ export const updatePassword = createAsyncThunk<
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
       return rejectWithValue(data.message ?? 'No se pudo cambiar la contraseña.');
     }
 
@@ -216,7 +229,7 @@ export const updateAvatar = createAsyncThunk<
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
       return rejectWithValue(data.message ?? 'No se pudo actualizar la foto de perfil.');
     }
 
@@ -248,6 +261,10 @@ export const authSlice = createSlice({
     clearFeedback: (state) => {
       state.error = null;
       state.notice = null;
+    },
+    // Muestra un aviso en la pantalla de login (por ejemplo, tras caducar la sesión)
+    setAuthError: (state, action: PayloadAction<string>) => {
+      state.error = action.payload;
     },
     clearProfileFeedback: (state) => {
       state.profileError = null;
@@ -336,7 +353,11 @@ export const authSlice = createSlice({
     builder
       .addCase(fetchMe.fulfilled, (state, action) => {
         if (state.user) {
-          state.user = { ...state.user, avatar: action.payload };
+          state.user = {
+            ...state.user,
+            avatar: action.payload.avatar,
+            trustScore: action.payload.trustScore ?? state.user.trustScore,
+          };
           localStorage.setItem('user', JSON.stringify(state.user));
         }
       })
@@ -374,5 +395,5 @@ export const authSlice = createSlice({
   },
 });
 
-export const { logout, clearFeedback, clearProfileFeedback } = authSlice.actions;
+export const { logout, clearFeedback, clearProfileFeedback, setAuthError } = authSlice.actions;
 export default authSlice.reducer;

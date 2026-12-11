@@ -69,7 +69,7 @@ describe('Controlador authController - registerUser y loginUser', () => {
       assert.ok(typeof res.body.token === 'string' && res.body.token.length > 0);
       assert.equal(res.body.user.name, 'Ana García');
       assert.equal(res.body.user.email, 'ana@ull.edu.es');
-      assert.equal(res.body.user.trustScore, 100);
+      assert.equal(res.body.user.trustScore, 0);
     });
 
     it('debe devolver 500 si ocurre un error inesperado en la base de datos', async () => {

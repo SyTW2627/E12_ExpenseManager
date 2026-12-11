@@ -10,7 +10,7 @@ import { Notification } from '../src/models/notification.js';
 
 describe('Modelos de Mongoose - Validaciones y lógica interna', () => {
   describe('Modelo User', () => {
-    it('debe validar un usuario válido y asignar trustScore = 100 por defecto', async () => {
+    it('debe validar un usuario válido y asignar trustScore = 0 por defecto', async () => {
       const user = new User({
         name: 'Álvaro',
         email: 'alvaro@ull.edu.es',
@@ -18,7 +18,7 @@ describe('Modelos de Mongoose - Validaciones y lógica interna', () => {
       });
 
       await user.validate();
-      assert.equal(user.trustScore, 100);
+      assert.equal(user.trustScore, 0);
       assert.equal(user.email, 'alvaro@ull.edu.es');
     });
 

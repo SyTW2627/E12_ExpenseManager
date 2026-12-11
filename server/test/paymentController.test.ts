@@ -1,6 +1,10 @@
 import { describe, it, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
+
+// El recálculo de la confianza se prueba aparte (trustScore.test.ts): aquí no se consulta la base de datos
+vi.mock('../src/utils/trustScore.js', () => ({ refreshTrustScores: vi.fn(async () => {}) }));
+
 import { Payment } from '../src/models/payment.js';
 import { Group } from '../src/models/group.js';
 import { Notification } from '../src/models/notification.js';

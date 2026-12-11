@@ -4,6 +4,7 @@ import { Payment } from '../models/payment.js';
 import { Group } from '../models/group.js';
 import { Notification } from '../models/notification.js';
 import { subtractPayment, toPlan } from '../utils/simplifyDebts.js';
+import { refreshTrustScores } from '../utils/trustScore.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createPayment = async (req: AuthRequest, res: Response) => {
@@ -46,6 +47,7 @@ export const createPayment = async (req: AuthRequest, res: Response) => {
     });
 
     await payment.save();
+    await refreshTrustScores([payment.payerId.toString(), payment.receiverId.toString()]);
     await payment.populate('payerId', 'name email');
     await payment.populate('receiverId', 'name email');
 
@@ -152,6 +154,7 @@ export const updatePayment = async (req: AuthRequest, res: Response) => {
 
     payment.status = 'completed';
     await payment.save();
+    await refreshTrustScores([payment.payerId.toString(), payment.receiverId.toString()]);
 
     try {
       const group = await Group.findById(payment.groupId);
@@ -208,7 +211,9 @@ export const deletePayment = async (req: AuthRequest, res: Response) => {
       return res.status(400).send({ message: 'No se puede eliminar un pago ya completado' });
     }
 
+    const involvedUsers = [payment.payerId.toString(), payment.receiverId.toString()];
     await payment.deleteOne();
+    await refreshTrustScores(involvedUsers);
     res.status(200).send(payment);
   } catch (error) {
     res.status(500).send(error);

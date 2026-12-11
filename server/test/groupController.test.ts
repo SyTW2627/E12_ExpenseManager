@@ -1,6 +1,10 @@
 import { describe, it, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
+
+// El recálculo de la confianza se prueba aparte (trustScore.test.ts): aquí no se consulta la base de datos
+vi.mock('../src/utils/trustScore.js', () => ({ refreshTrustScores: vi.fn(async () => {}) }));
+
 import { Group } from '../src/models/group.js';
 import { Expense } from '../src/models/expense.js';
 import { Payment } from '../src/models/payment.js';
@@ -342,6 +346,7 @@ describe('Controlador groupController', () => {
     it('updateGroup debe devolver 403 si quien intenta editar no es el creador', async () => {
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
       })) as any);
 
       const req = createMockReq({
@@ -360,6 +365,7 @@ describe('Controlador groupController', () => {
       const mockGroup: any = {
         name: 'Viejo',
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
         set(updates: any) {
           Object.assign(this, updates);
         },
@@ -388,6 +394,7 @@ describe('Controlador groupController', () => {
     it('updateGroup debe devolver 400 si save lanza un error', async () => {
       const mockGroup: any = {
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
         set() {},
         save: async () => {
           throw new Error('Validation error');
@@ -425,6 +432,7 @@ describe('Controlador groupController', () => {
     it('deleteGroup debe devolver 403 si quien intenta eliminar no es el creador', async () => {
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
       })) as any);
 
       const req = createMockReq({
@@ -449,6 +457,7 @@ describe('Controlador groupController', () => {
         _id: groupId,
         name: 'Viaje a borrar',
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
         deleteOne: async () => {
           deleted = true;
         },
@@ -477,6 +486,7 @@ describe('Controlador groupController', () => {
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
         _id: groupId,
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
         deleteOne,
       })) as any);
       vi.spyOn(Expense, 'find').mockResolvedValue([expense]);
@@ -503,6 +513,7 @@ describe('Controlador groupController', () => {
       }) as any);
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
         createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId)],
         deleteOne: async () => {
           deleted = true;
         },

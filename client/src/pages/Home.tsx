@@ -71,11 +71,6 @@ function ProfilePanel() {
 
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
-  // El login no devuelve la foto, así que se carga al mostrar el perfil
-  useEffect(() => {
-    if (token) void dispatch(fetchMe({ token }))
-  }, [dispatch, token])
-
   useEffect(() => () => { dispatch(clearProfileFeedback()) }, [dispatch])
 
   const resetFeedback = () => {
@@ -436,6 +431,15 @@ interface HomeProps {
 }
 
 export default function Home({ firstName, onOpenGroup }: HomeProps) {
+  const dispatch = useAppDispatch()
+  const token = useAppSelector((state) => state.auth.token)
+
+  // Al entrar en el inicio se cargan los datos actualizados del usuario: foto y puntuación de confianza.
+  // El login no devuelve la foto, y la puntuación cambia con los pagos y los grupos.
+  useEffect(() => {
+    if (token) void dispatch(fetchMe({ token }))
+  }, [dispatch, token])
+
   return (
     <section className="dashboard-content" aria-labelledby="home-title">
       <header className="home-header">

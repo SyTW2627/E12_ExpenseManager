@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { logout } from './authSlice'
+import { logout, SESSION_EXPIRED_MESSAGE } from './authSlice'
 import type { GroupMember } from './groupsSlice'
 import type { AllOrNothingResult } from '../../utils/allOrNothing'
 
@@ -96,7 +96,7 @@ async function requestGroupBalances(token: string, groupId: string): Promise<Gro
 
   if (!response.ok) {
     if (response.status === 401) {
-      throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+      throw new Error(SESSION_EXPIRED_MESSAGE)
     }
     const message = (data as { message?: string } | null)?.message
     throw new Error(message ?? 'No se pudieron calcular los saldos del grupo.')
@@ -154,7 +154,7 @@ export const fetchGroupExpenses = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
       }
       const message = (data as { message?: string } | null)?.message
       return rejectWithValue(message ?? 'No se pudieron obtener los gastos del grupo.')
@@ -189,7 +189,7 @@ export const createExpense = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
       }
       return rejectWithValue(data.message ?? 'No se pudo crear el gasto.')
     }
@@ -213,7 +213,7 @@ export const deleteExpense = createAsyncThunk<string, { token: string; expenseId
       })
 
       if (!response.ok) {
-        if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE)
         const data: { message?: string } = await response.json().catch(() => ({}))
         return rejectWithValue(data.message ?? 'No se pudo eliminar el gasto.')
       }

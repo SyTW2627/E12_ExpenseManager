@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { logout } from './authSlice'
+import { logout, SESSION_EXPIRED_MESSAGE } from './authSlice'
 
 // El backend devuelve members y createdBy poblados ({ _id, name, email }).
 // Se admite también el id como string por si alguna ruta no los puebla.
@@ -56,7 +56,7 @@ export const fetchMyGroups = createAsyncThunk<Group[], string, { rejectValue: st
       if (!response.ok) {
         return rejectWithValue(
           response.status === 401
-            ? 'Tu sesión ha caducado. Vuelve a iniciar sesión.'
+            ? SESSION_EXPIRED_MESSAGE
             : 'No se pudieron obtener tus grupos.'
         )
       }
@@ -100,7 +100,7 @@ export const joinGroup = createAsyncThunk<JoinGroupResult, JoinGroupArgs, { reje
 
       if (!response.ok) {
         if (response.status === 401) {
-          return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+          return rejectWithValue(SESSION_EXPIRED_MESSAGE)
         }
         return rejectWithValue(data.message ?? 'No se pudo unir al grupo.')
       }
@@ -141,7 +141,7 @@ export const createGroup = createAsyncThunk<Group, CreateGroupArgs, { rejectValu
 
       if (!response.ok) {
         if (response.status === 401) {
-          return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+          return rejectWithValue(SESSION_EXPIRED_MESSAGE)
         }
         return rejectWithValue('No se pudo crear el grupo.')
       }
@@ -166,7 +166,7 @@ export const deleteGroup = createAsyncThunk<string, { token: string; groupId: st
       })
 
       if (!response.ok) {
-        if (response.status === 401) return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE)
         const data: { message?: string } = await response.json().catch(() => ({}))
         return rejectWithValue(data.message ?? 'No se pudo eliminar el grupo.')
       }

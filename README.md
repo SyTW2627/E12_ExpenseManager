@@ -25,15 +25,24 @@ Se trata de una aplicación web full-stack orientada a la gestión, reparto e in
 
 ### Instrucciones para su funcionamiento
 
-- `client`:
+**0. Base de datos (MongoDB).** Desde la raíz del proyecto, con Docker instalado:
 
-1. Instalar las dependencias con `npm install`
-2. Arrancar el servidor con el comando `npm run dev`
+```bash
+docker compose up -d     # arranca MongoDB en 127.0.0.1:27017
+docker compose down      # lo para (los datos se conservan)
+```
 
 - `server` :
 
+1. Crear el fichero `server/.env` con `PORT`, `MONGODB_URL` (por ejemplo `mongodb://127.0.0.1:27017/expense_manager`) y `JWT_SECRET`.
+2. Instalar las dependencias con `npm install`
+3. (Opcional) Cargar datos de ejemplo con `npm run seed`. Las cuentas de demo, como `ana@gmail.com`, tienen la contraseña `demo1234`.
+4. Arrancar el servidor con el comando `npm run dev`. Si no hay MongoDB, el servidor termina con un mensaje que indica qué comprobar.
+
+- `client`:
+
 1. Instalar las dependencias con `npm install`
-2. Arrancar el servidor con el comando `npm run dev`
+2. Arrancar la aplicación con el comando `npm run dev` (en http://localhost:5173)
 
 ### Ejecución de tests
 

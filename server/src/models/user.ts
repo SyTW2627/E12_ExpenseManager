@@ -38,7 +38,7 @@ const UserSchema = new Schema<UserDocumentInterface>({
   },
   trustScore: {
     type: Number,
-    default: 100,
+    default: 0, // Un usuario nuevo empieza sin actividad, con confianza 0
     min: [0, "El nivel de confianza no puede ser menor que 0"],
     max: [100, "El nivel de confianza no puede ser mayor que 100"],
   },

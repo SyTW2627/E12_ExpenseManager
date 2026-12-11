@@ -4,6 +4,7 @@ import { Expense } from '../models/expense.js';
 import { Payment } from '../models/payment.js';
 import { Notification } from '../models/notification.js';
 import { calculateBalances } from '../utils/simplifyDebts.js';
+import { refreshTrustScores } from '../utils/trustScore.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createGroup = async (req: AuthRequest, res: Response) => {
@@ -25,6 +26,7 @@ export const createGroup = async (req: AuthRequest, res: Response) => {
     });
 
     await group.save();
+    await refreshTrustScores(members);
     await group.populate('members', 'name email');
     await group.populate('createdBy', 'name email');
 
@@ -64,6 +66,7 @@ export const joinGroup = async (req: AuthRequest, res: Response) => {
     // Añadir el ID del usuario y guardar
     group.members.push(userId as any);
     await group.save();
+    await refreshTrustScores([userId!]);
 
     // Se pueblan los campos igual que en GET /groups para que el cliente reciba el mismo formato
     await group.populate('members', 'name email');
@@ -145,8 +148,15 @@ export const updateGroup = async (req: AuthRequest, res: Response) => {
       return res.status(403).send({ message: 'No tienes permiso para modificar este grupo' });
     }
 
+    // Se guardan también los miembros anteriores: si se les quita del grupo, su puntuación cambia
+    const previousMembers = group.members.map((m) => m.toString());
     group.set(req.body);
     await group.save();
+    await refreshTrustScores([
+      ...previousMembers,
+      ...group.members.map((m) => m.toString()),
+      group.createdBy.toString(),
+    ]);
 
     await group.populate('members', 'name email');
     await group.populate('createdBy', 'name email');
@@ -180,7 +190,9 @@ export const deleteGroup = async (req: AuthRequest, res: Response) => {
     await Expense.deleteMany({ groupId: group._id });
     await Payment.deleteMany({ groupId: group._id });
     await Notification.deleteMany({ groupId: group._id });
+    const affectedUsers = [...group.members.map((m) => m.toString()), group.createdBy.toString()];
     await group.deleteOne();
+    await refreshTrustScores(affectedUsers);
     res.status(200).send(group);
   } catch (error) {
     res.status(500).send(error);
