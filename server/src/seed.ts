@@ -9,6 +9,7 @@ import { Group } from './models/group.js';
 import { Expense } from './models/expense.js';
 import { Payment } from './models/payment.js';
 import { Notification, type NotificationType } from './models/notification.js';
+import { refreshAllTrustScores } from './utils/trustScore.js';
 
 const PASSWORD = 'demo1234';
 
@@ -232,6 +233,9 @@ async function seed() {
       userId, groupId: group._id, type, message, read, createdAt: daysAgo(days), updatedAt: daysAgo(days),
     }))
   );
+
+  // Los datos se crean sin pasar por los controladores, así que la confianza se recalcula aquí
+  await refreshAllTrustScores();
 
   console.log('\nDatos de demo creados:');
   console.log(`  ${users.length} usuarios (contraseña: ${PASSWORD})`);

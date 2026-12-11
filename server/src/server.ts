@@ -12,6 +12,7 @@ import { notificationRouter } from './routes/notificationRouter.js';
 
 // middleware de seguridad
 import { verifyToken } from './middlewares/authMiddleware.js';
+import { refreshAllTrustScores } from './utils/trustScore.js';
 
 // Inicializar la aplicación de Express
 const app = express();
@@ -45,6 +46,8 @@ const start = async () => {
   }
 
   await connectDatabase();
+  // Corrige puntuaciones guardadas con datos antiguos o creados fuera de la API (p. ej. el seed)
+  await refreshAllTrustScores();
 
   app.listen(PORT, () => {
     console.log(`Servidor corriendo correctamente en http://localhost:${PORT}`);
