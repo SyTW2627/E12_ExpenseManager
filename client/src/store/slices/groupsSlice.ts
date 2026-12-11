@@ -1,12 +1,13 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { logout, SESSION_EXPIRED_MESSAGE } from './authSlice'
 
-// El backend devuelve members y createdBy poblados ({ _id, name, email }).
+// El backend devuelve members y createdBy poblados ({ _id, name, email, trustScore }).
 // Se admite también el id como string por si alguna ruta no los puebla.
 export interface GroupMember {
   _id: string
   name: string
   email: string
+  trustScore?: number
 }
 
 export interface Group {
