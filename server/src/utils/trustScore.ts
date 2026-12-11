@@ -41,3 +41,13 @@ export const refreshTrustScores = async (userIds: string[]): Promise<void> => {
     console.error('No se pudo actualizar la confianza de los usuarios:', error);
   }
 };
+
+/**
+ * Recalcula la puntuación de confianza de todos los usuarios.
+ * Se usa al arrancar el servidor y al poblar la base de datos, porque esos datos no pasan por los
+ * controladores (y los usuarios antiguos se crearon con otro valor por defecto).
+ */
+export const refreshAllTrustScores = async (): Promise<void> => {
+  const users = await User.find().select('_id').lean();
+  await refreshTrustScores(users.map((user) => user._id.toString()));
+};

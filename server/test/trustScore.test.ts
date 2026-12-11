@@ -1,6 +1,10 @@
-import { describe, it } from 'vitest';
+import { describe, it, vi, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { computeTrustScore } from '../src/utils/trustScore.js';
+import { Types } from 'mongoose';
+import { computeTrustScore, refreshAllTrustScores } from '../src/utils/trustScore.js';
+import { User } from '../src/models/user.js';
+import { Payment } from '../src/models/payment.js';
+import { Group } from '../src/models/group.js';
 
 describe('computeTrustScore', () => {
   it('debe dar 0 a un usuario nuevo, sin pagos ni grupos', () => {
@@ -31,5 +35,34 @@ describe('computeTrustScore', () => {
 
   it('nunca debe superar 100', () => {
     assert.equal(computeTrustScore(10, 10, 20), 100);
+  });
+});
+
+describe('refreshAllTrustScores', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('debe recalcular y guardar la puntuación de todos los usuarios', async () => {
+    const ana = new Types.ObjectId();
+    const bea = new Types.ObjectId();
+    vi.spyOn(User, 'find').mockReturnValue({ select: () => ({ lean: async () => [{ _id: ana }, { _id: bea }] }) } as any);
+    vi.spyOn(Payment, 'find').mockImplementation(((filter: any) => {
+      const id = filter.$or[0].payerId;
+      const statuses = id === ana.toString() ? ['completed', 'pending'] : [];
+      return { select: () => ({ lean: async () => statuses.map((status) => ({ status })) }) };
+    }) as any);
+    vi.spyOn(Group, 'countDocuments').mockResolvedValue(1 as any);
+    const updateOne = vi.spyOn(User, 'updateOne').mockResolvedValue({} as any);
+
+    await refreshAllTrustScores();
+
+    assert.deepEqual(
+      updateOne.mock.calls.map(([filter, update]) => [String((filter as any)._id), (update as any).$set.trustScore]),
+      [
+        [ana.toString(), 48], // 1 de 2 pagos (42,5) + 1 grupo (5)
+        [bea.toString(), 90], // sin pagos (85) + 1 grupo (5)
+      ]
+    );
   });
 });

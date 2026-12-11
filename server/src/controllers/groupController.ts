@@ -27,8 +27,8 @@ export const createGroup = async (req: AuthRequest, res: Response) => {
 
     await group.save();
     await refreshTrustScores(members);
-    await group.populate('members', 'name email');
-    await group.populate('createdBy', 'name email');
+    await group.populate('members', 'name email trustScore');
+    await group.populate('createdBy', 'name email trustScore');
 
     res.status(201).send(group);
   } catch (error) {
@@ -69,8 +69,8 @@ export const joinGroup = async (req: AuthRequest, res: Response) => {
     await refreshTrustScores([userId!]);
 
     // Se pueblan los campos igual que en GET /groups para que el cliente reciba el mismo formato
-    await group.populate('members', 'name email');
-    await group.populate('createdBy', 'name email');
+    await group.populate('members', 'name email trustScore');
+    await group.populate('createdBy', 'name email trustScore');
 
     res.status(200).send({
       message: 'Te has unido al grupo correctamente',
@@ -92,8 +92,8 @@ export const getGroups = async (req: AuthRequest, res: Response) => {
     const groups = await Group.find({
       $or: [{ members: userId as any }, { createdBy: userId as any }]
     })
-      .populate('members', 'name email')
-      .populate('createdBy', 'name email');
+      .populate('members', 'name email trustScore')
+      .populate('createdBy', 'name email trustScore');
 
     res.status(200).send(groups);
   } catch (error) {
@@ -105,8 +105,8 @@ export const getGroupById = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     const group = await Group.findById(req.params.id)
-      .populate('members', 'name email')
-      .populate('createdBy', 'name email');
+      .populate('members', 'name email trustScore')
+      .populate('createdBy', 'name email trustScore');
 
     if (!group) {
       return res.status(404).send({ message: 'Grupo no encontrado' });
@@ -158,8 +158,8 @@ export const updateGroup = async (req: AuthRequest, res: Response) => {
       group.createdBy.toString(),
     ]);
 
-    await group.populate('members', 'name email');
-    await group.populate('createdBy', 'name email');
+    await group.populate('members', 'name email trustScore');
+    await group.populate('createdBy', 'name email trustScore');
 
     res.status(200).send(group);
   } catch (error) {
