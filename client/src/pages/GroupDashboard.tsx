@@ -23,6 +23,8 @@ const SPLIT_LABELS: Record<Expense['splitMode'], string> = {
   allOrNothing: 'Todo o nada',
 }
 
+const trustTone = (score: number) => (score >= 70 ? 'high' : score >= 40 ? 'mid' : 'low')
+
 interface GroupDashboardProps {
   group: Group
   onBack: () => void
@@ -136,6 +138,38 @@ export default function GroupDashboard({ group, onBack }: GroupDashboardProps) {
             <dd>{group.members.length}</dd>
           </div>
         </dl>
+
+        <section className="group-balances" aria-labelledby="group-members-title">
+          <header className="group-balances__header">
+            <div>
+              <h2 id="group-members-title">Miembros</h2>
+              <p>La confianza (0-100) es global: se calcula con todos los pagos y grupos de cada usuario.</p>
+            </div>
+          </header>
+          <ul className="group-balances__list">
+            {[...members]
+              .sort((a, b) => (b.trustScore ?? 0) - (a.trustScore ?? 0) || a.name.localeCompare(b.name))
+              .map((member) => {
+                const score = member.trustScore ?? 0
+                return (
+                  <li key={member._id} className={`group-balance${member._id === currentUserId ? ' is-me' : ''}`}>
+                    <span className="group-balance__name">
+                      {member._id === currentUserId ? `${member.name} (tú)` : member.name}
+                    </span>
+                    {memberId(group.createdBy) === member._id && (
+                      <span className="group-balance__status">Creador</span>
+                    )}
+                    <span
+                      className={`group-member__trust group-member__trust--${trustTone(score)}`}
+                      title="Puntuación de confianza"
+                    >
+                      {score}
+                    </span>
+                  </li>
+                )
+              })}
+          </ul>
+        </section>
 
         {(expenses.length > 0 || groupBalances?.balances.some((b) => b.balance !== 0)) && (
           <GroupBalances

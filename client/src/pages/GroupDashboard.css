@@ -328,3 +328,17 @@
   .group-dashboard__stats { grid-template-columns: 1fr; }
   .group-expense { padding: 14px 16px; align-items: flex-start; }
 }
+
+.group-member__trust {
+  flex-shrink: 0;
+  min-width: 44px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.group-member__trust--high { background: #e5f5ec; color: #17784b; }
+.group-member__trust--mid { background: #fdf3dc; color: #8a5a00; }
+.group-member__trust--low { background: #fdecea; color: #b03427; }
