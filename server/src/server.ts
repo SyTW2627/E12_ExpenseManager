@@ -2,7 +2,7 @@ import 'dotenv/config'
 import express from 'express';
 import cors from 'cors';
 
-import './db/mongoose.js'
+import { connectDatabase } from './db/mongoose.js'
 import { authRouter } from './routes/authRouter.js';
 import { userRouter } from './routes/userRouter.js';
 import { groupRouter } from './routes/groupRouter.js';
@@ -17,7 +17,7 @@ import { verifyToken } from './middlewares/authMiddleware.js';
 const app = express();
 
 app.use(cors()); // Permite que el frontend  se comunique con este backend
-// Permite leer los datos en JSON. El límite es mayor que el por defecto para admitir fotos de perfil (máx. 2 MG)
+// Permite leer los datos en JSON. El límite es mayor que el por defecto para admitir fotos de perfil (máx. 2 MB)
 app.use(express.json({ limit: '3mb' }));
 
 app.use('/api/auth', authRouter);
@@ -34,9 +34,21 @@ app.get('/', (req, res) => {
   res.send('El servidor está corriendo correctamente.');
 });
 
-// Definir un puerto y levantar el servidor
+// Definir un puerto y levantar el servidor. Primero se conecta a la base de datos:
+// si falla, connectDatabase() termina el proceso con un mensaje claro.
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Servidor corriendo correctamente en http://localhost:${PORT}`);
-});
+const start = async () => {
+  if (!process.env.JWT_SECRET) {
+    console.error('Falta la variable JWT_SECRET. Añádela al fichero server/.env.');
+    process.exit(1);
+  }
+
+  await connectDatabase();
+
+  app.listen(PORT, () => {
+    console.log(`Servidor corriendo correctamente en http://localhost:${PORT}`);
+  });
+};
+
+start();

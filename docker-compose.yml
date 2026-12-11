@@ -1,0 +1,16 @@
+# MongoDB para desarrollo local.
+# Arrancar:  docker compose up -d
+# Parar:     docker compose down
+# Los datos se guardan en el volumen "mongo-data" y sobreviven a los reinicios.
+services:
+  mongo:
+    image: mongo:7
+    container_name: expense-manager-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { logout } from './authSlice'
+import { logout, SESSION_EXPIRED_MESSAGE } from './authSlice'
 
 export type NotificationType =
   | 'expense_created'
@@ -55,7 +55,7 @@ export const fetchNotifications = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
       }
       const message = (data as { message?: string } | null)?.message
       return rejectWithValue(message ?? 'No se pudieron cargar las notificaciones.')
@@ -90,7 +90,7 @@ export const markNotificationAsRead = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
       }
       return rejectWithValue(data.message ?? 'No se pudo marcar la notificación como leída.')
     }
@@ -119,7 +119,7 @@ export const markAllNotificationsAsRead = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) {
-        return rejectWithValue('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
       }
       return rejectWithValue(data?.message ?? 'No se pudieron marcar las notificaciones como leídas.')
     }

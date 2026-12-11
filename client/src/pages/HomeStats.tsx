@@ -19,7 +19,6 @@ const formatMoney = (value: number) =>
 const round2 = (value: number) => Math.round(value * 100) / 100
 
 interface StatsData {
-  trueScore: number
   totalPaid: number
   totalPayments: number
   completedPayments: number
@@ -164,7 +163,6 @@ export default function HomeStats() {
   } = useAppSelector((state) => state.payments)
 
   const [statsData, setStatsData] = useState<StatsData>({
-    trueScore: 0,
     totalPaid: 0,
     totalPayments: 0,
     completedPayments: 0,
@@ -227,11 +225,8 @@ export default function HomeStats() {
       const totalPayments = userPayments.length
 
       const completedRate = totalPayments > 0 ? (completedPayments / totalPayments) * 100 : 100
-      const groupBonus = Math.min(groups.length * 5, 15)
-      const trueScore = Math.round(Math.min(100, completedRate * 0.85 + groupBonus))
 
       setStatsData({
-        trueScore,
         totalPaid: round2(totalPaid),
         totalPayments,
         completedPayments,
@@ -245,12 +240,14 @@ export default function HomeStats() {
 
   const isLoading = Boolean(token) && (loadedToken !== token || groupsLoading || allBalancesLoading || userPaymentsLoading)
   const userId = user?.id ?? user?._id ?? ''
+  // La puntuación la calcula y guarda el servidor (ver utils/trustScore.ts); aquí solo se muestra
+  const trustScore = user?.trustScore ?? 0
 
   const stats: StatCard[] = [
     {
       icon: 'sparkles',
       label: 'Trust Score',
-      value: `${statsData.trueScore}`,
+      value: `${trustScore}`,
       subtext: 'Tu puntuación de confianza',
       color: 'purple',
     },

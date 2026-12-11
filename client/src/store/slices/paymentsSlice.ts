@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { logout } from './authSlice'
+import { logout, SESSION_EXPIRED_MESSAGE } from './authSlice'
 import type { GroupMember } from './groupsSlice'
 
 const PAYMENTS_URL = 'http://localhost:5000/api/payments'
@@ -45,7 +45,7 @@ async function request<T>(token: string, path: string, fallback: string, method 
   } catch {
     throw new Error('No se pudo conectar con el servidor.')
   }
-  if (response.status === 401) throw new Error('Tu sesión ha caducado. Vuelve a iniciar sesión.')
+  if (response.status === 401) throw new Error(SESSION_EXPIRED_MESSAGE)
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new Error(data?.message ?? fallback)
   if (!data) throw new Error('La respuesta del servidor no es válida.')
