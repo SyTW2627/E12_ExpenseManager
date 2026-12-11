@@ -1,7 +1,7 @@
 import { describe, it, vi, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
-import { computeTrustScore, refreshAllTrustScores } from '../src/utils/trustScore.js';
+import { computeTrustScore, refreshTrustScores, refreshAllTrustScores } from '../src/utils/trustScore.js';
 import { User } from '../src/models/user.js';
 import { Payment } from '../src/models/payment.js';
 import { Group } from '../src/models/group.js';
@@ -64,5 +64,16 @@ describe('refreshAllTrustScores', () => {
         [bea.toString(), 90], // sin pagos (85) + 1 grupo (5)
       ]
     );
+  });
+
+  it('captura errores al recalcular sin lanzarlos y registra el fallo con console.error', async () => {
+    vi.spyOn(Payment, 'find').mockImplementation((() => {
+      throw new Error('DB error');
+    }) as any);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await refreshTrustScores([new Types.ObjectId().toString()]);
+
+    assert.equal(consoleError.mock.calls.length, 1);
   });
 });
