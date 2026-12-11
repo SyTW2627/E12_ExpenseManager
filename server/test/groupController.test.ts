@@ -188,6 +188,24 @@ describe('Controlador groupController', () => {
       assert.equal(res.body.length, 1);
     });
 
+    it('debe incluir la puntuación de confianza de los miembros y del creador', async () => {
+      const populated: [string, string][] = [];
+      const query = {
+        populate(path: string, fields: string) {
+          populated.push([path, fields]);
+          return populated.length < 2 ? query : Promise.resolve([]);
+        },
+      };
+      vi.spyOn(Group, 'find').mockImplementation((() => query) as any);
+
+      await getGroups(createMockReq({ user: { id: creatorId } }), createMockRes());
+
+      assert.deepEqual(populated, [
+        ['members', 'name email trustScore'],
+        ['createdBy', 'name email trustScore'],
+      ]);
+    });
+
     it('debe devolver 500 si Group.find falla', async () => {
       vi.spyOn(Group, 'find').mockImplementation((() => {
         throw new Error('DB error');
