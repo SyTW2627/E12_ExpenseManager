@@ -30,6 +30,7 @@ interface NotificationsState {
   error: string | null
   markingId: string | null
   markingAll: boolean
+  deletingId: string | null
 }
 
 const initialState: NotificationsState = {
@@ -38,6 +39,7 @@ const initialState: NotificationsState = {
   error: null,
   markingId: null,
   markingAll: false,
+  deletingId: null,
 }
 
 export const fetchNotifications = createAsyncThunk<
@@ -128,6 +130,31 @@ export const markAllNotificationsAsRead = createAsyncThunk<
   }
 })
 
+export const deleteNotification = createAsyncThunk<
+  string,
+  { token: string; id: string },
+  { rejectValue: string }
+>('notifications/deleteNotification', async ({ token, id }, { rejectWithValue }) => {
+  try {
+    const response = await fetch(`http://localhost:5000/api/notifications/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+
+    const data: { message?: string } | null = await response.json().catch(() => null)
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        return rejectWithValue(SESSION_EXPIRED_MESSAGE)
+      }
+      return rejectWithValue(data?.message ?? 'No se pudo eliminar la notificación.')
+    }
+    return id
+  } catch {
+    return rejectWithValue('No se pudo conectar con el servidor.')
+  }
+})
+
 const notificationsSlice = createSlice({
   name: 'notifications',
   initialState,
@@ -173,6 +200,18 @@ const notificationsSlice = createSlice({
       .addCase(markAllNotificationsAsRead.rejected, (state, action) => {
         state.markingAll = false
         state.error = action.payload ?? 'Error al marcar todas las notificaciones.'
+      })
+      .addCase(deleteNotification.pending, (state, action) => {
+        state.deletingId = action.meta.arg.id
+        state.error = null
+      })
+      .addCase(deleteNotification.fulfilled, (state, action) => {
+        state.deletingId = null
+        state.items = state.items.filter((item) => item._id !== action.payload)
+      })
+      .addCase(deleteNotification.rejected, (state, action) => {
+        state.deletingId = null
+        state.error = action.payload ?? 'Error al eliminar la notificación.'
       })
       .addCase(logout, () => initialState)
   },

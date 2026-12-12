@@ -295,3 +295,19 @@
 .notification-btn--primary:hover {
   background: #6450c4;
 }
+
+.notification-btn--danger {
+  border: 1px solid #f2c6c2;
+  background: #fff;
+  color: #c0392b;
+}
+
+.notification-btn--danger:hover:not(:disabled) {
+  background: #fdecea;
+  border-color: #e6a6a0;
+}
+
+.notification-btn--danger:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}

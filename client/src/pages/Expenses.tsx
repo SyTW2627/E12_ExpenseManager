@@ -48,7 +48,6 @@ export default function Expenses() {
   const [chosenGroupId, setChosenGroupId] = useState('')
   const [concept, setConcept] = useState('')
   const [amount, setAmount] = useState('')
-  const [chosenPayerId, setChosenPayerId] = useState('')
   const [splitMode, setSplitMode] = useState<SplitMode>('equal')
   const [chosenParticipants, setChosenParticipants] = useState<string[] | null>(null)
   const [percentages, setPercentages] = useState<Record<string, string>>({})
@@ -77,9 +76,7 @@ export default function Expenses() {
   const memberIds = members.map((m) => m._id)
   const selected = chosenParticipants ?? memberIds
   const isAllOrNothing = splitMode === 'allOrNothing'
-  const payerId = isAllOrNothing
-    ? currentUserId
-    : chosenPayerId || (memberIds.includes(currentUserId) ? currentUserId : memberIds[0] ?? '')
+  const payerId = currentUserId
 
   const resetFeedback = () => {
     if (localError) setLocalError('')
@@ -91,7 +88,6 @@ export default function Expenses() {
   // Al cambiar de grupo se vuelve a los valores por defecto
   const selectGroup = (id: string) => {
     setChosenGroupId(id)
-    setChosenPayerId('')
     setChosenParticipants(null)
     setPercentages({})
     resetFeedback()
@@ -258,11 +254,13 @@ export default function Expenses() {
 
               <div className="expense-field">
                 <label htmlFor="expense-payer">Pagado por</label>
-                <select id="expense-payer" value={payerId} onChange={(e) => { setChosenPayerId(e.target.value); resetFeedback() }} disabled={creating || isAllOrNothing}>
-                  {members.map((m) => (
-                    <option key={m._id} value={m._id}>{m._id === currentUserId ? `${m.name} (tú)` : m.name}</option>
-                  ))}
-                </select>
+                <input
+                  id="expense-payer"
+                  type="text"
+                  value={payer ? displayName(payer) : (currentUser?.name ? `${currentUser.name} (tú)` : 'Tú')}
+                  disabled
+                  readOnly
+                />
               </div>
             </div>
 

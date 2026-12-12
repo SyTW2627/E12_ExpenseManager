@@ -178,6 +178,37 @@ export const deleteGroup = createAsyncThunk<string, { token: string; groupId: st
   }
 )
 
+export const updateGroup = createAsyncThunk<
+  Group,
+  { token: string; groupId: string; name: string; description: string },
+  { rejectValue: string }
+>('groups/updateGroup', async ({ token, groupId, name, description }, { rejectWithValue }) => {
+  try {
+    const response = await fetch(`http://localhost:5000/api/groups/${encodeURIComponent(groupId)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name, description }),
+    })
+
+    const data: Partial<Group> & { message?: string } = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE)
+      return rejectWithValue(data.message ?? 'No se pudo actualizar el grupo.')
+    }
+
+    if (!data._id) {
+      return rejectWithValue('La respuesta del servidor no es válida.')
+    }
+    return data as Group
+  } catch {
+    return rejectWithValue('No se pudo conectar con el servidor.')
+  }
+})
+
 const groupsSlice = createSlice({
   name: 'groups',
   initialState,
@@ -239,6 +270,10 @@ const groupsSlice = createSlice({
       })
       .addCase(deleteGroup.fulfilled, (state, action) => {
         state.items = state.items.filter((item) => item._id !== action.payload)
+      })
+      .addCase(updateGroup.fulfilled, (state, action) => {
+        const index = state.items.findIndex((item) => item._id === action.payload._id)
+        if (index >= 0) state.items[index] = action.payload
       })
       .addCase(logout, () => initialState)
   },

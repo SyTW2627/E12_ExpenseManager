@@ -334,7 +334,7 @@ function ProfilePanel() {
 
           <div className="profile-section profile-danger">
             <h3>Eliminar cuenta</h3>
-            <p>Se borrará tu cuenta de forma permanente. Esta acción no se puede deshacer.</p>
+            <p>Se borrará tu cuenta de forma permanente (solo si no tienes deudas ni pagos pendientes). Esta acción no se puede deshacer.</p>
 
             {deleteError && <p className="profile-feedback profile-feedback--error" role="alert">{deleteError}</p>}
 

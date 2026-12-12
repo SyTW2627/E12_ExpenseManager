@@ -37,13 +37,38 @@ export interface AuthState {
 }
 
 // Recuperar sesión en el navegador si existe
-const storedToken = localStorage.getItem('token');
-const storedUser = localStorage.getItem('user');
+const loadStoredSession = (): { token: string | null; user: User | null } => {
+  const token = localStorage.getItem('token');
+  const rawUser = localStorage.getItem('user');
+
+  if (!token) {
+    return { token: null, user: null };
+  }
+
+  if (!rawUser) {
+    return { token, user: null };
+  }
+
+  try {
+    const parsed = JSON.parse(rawUser);
+    if (parsed && typeof parsed === 'object') {
+      return { token, user: parsed as User };
+    }
+  } catch {
+    // Si los datos persistidos están corruptos, se limpia la sesión en lugar de romper el arranque
+  }
+
+  localStorage.removeItem('user');
+  localStorage.removeItem('token');
+  return { token: null, user: null };
+};
+
+const storedSession = loadStoredSession();
 
 const initialState: AuthState = {
-  user: storedUser ? JSON.parse(storedUser) : null,
-  token: storedToken,
-  isAuthenticated: !!storedToken,
+  user: storedSession.user,
+  token: storedSession.token,
+  isAuthenticated: Boolean(storedSession.token),
   loading: false,
   error: null,
   notice: null,
@@ -72,7 +97,7 @@ export const loginUser = createAsyncThunk(
         body: JSON.stringify(credentials),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         return rejectWithValue(data.message || 'Credenciales incorrectas');
@@ -83,8 +108,8 @@ export const loginUser = createAsyncThunk(
       if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
 
       return data;
-    } catch (err: any) {
-      return rejectWithValue(err.message || 'Error de conexión con el servidor');
+    } catch {
+      return rejectWithValue('Error de conexión con el servidor');
     }
   }
 );
@@ -100,7 +125,7 @@ export const registerUser = createAsyncThunk(
         body: JSON.stringify(userData),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         return rejectWithValue(data.message || 'Error en el registro');
@@ -111,8 +136,8 @@ export const registerUser = createAsyncThunk(
       if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
 
       return data;
-    } catch (err: any) {
-      return rejectWithValue(err.message || 'Error de conexión con el servidor');
+    } catch {
+      return rejectWithValue('Error de conexión con el servidor');
     }
   }
 );
@@ -134,7 +159,9 @@ export const updateProfile = createAsyncThunk<
 
     if (!response.ok) {
       if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE);
-      if (data.code === 11000) return rejectWithValue('Ese correo electrónico ya está en uso.');
+      if (response.status === 409 || data.code === 11000) {
+        return rejectWithValue('Ese correo electrónico ya está en uso.');
+      }
       return rejectWithValue(data.message ?? 'No se pudo actualizar el perfil.');
     }
 

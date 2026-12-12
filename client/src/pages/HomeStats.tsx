@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon } from './AuthVisual'
 import { useAppDispatch, useAppSelector } from '../store'
 import { fetchMyGroups } from '../store/slices/groupsSlice'
-import { fetchAllGroupBalances } from '../store/slices/expensesSlice'
 import { fetchUserPayments, type Payment } from '../store/slices/paymentsSlice'
 
 interface StatCard {
@@ -18,16 +17,6 @@ const formatMoney = (value: number) =>
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
-interface StatsData {
-  totalPaid: number
-  totalPayments: number
-  completedPayments: number
-  pendingPayments: number
-  completedRate: number
-  groupsCount: number
-  totalBalance: number
-}
-
 const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 const idOf = (ref: Payment['payerId']) => (typeof ref === 'string' ? ref : (ref?._id ?? ''))
@@ -39,6 +28,8 @@ interface StatsChartsProps {
 }
 
 function StatsCharts({ payments, groups, userId }: StatsChartsProps) {
+  const [now] = useState(() => new Date())
+
   if (payments.length === 0) {
     return <p className="home-charts-empty">Aún no tienes pagos para mostrar en gráficas.</p>
   }
@@ -46,11 +37,10 @@ function StatsCharts({ payments, groups, userId }: StatsChartsProps) {
   const completed = payments.filter((p) => p.status === 'completed').length
   const pending = payments.length - completed
   const completedPercent = Math.round((completed / payments.length) * 100)
-  // Pagos que has hecho tú (eres el pagador)
-  const paid = payments.filter((p) => idOf(p.payerId) === userId)
+  // Pagos completados que has hecho tú (eres el pagador)
+  const paid = payments.filter((p) => idOf(p.payerId) === userId && p.status === 'completed')
 
   // Últimos 6 meses
-  const now = new Date()
   const months = Array.from({ length: 6 }, (_, i) => {
     const date = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
     return { year: date.getFullYear(), month: date.getMonth(), label: MONTHS_ES[date.getMonth()], total: 0 }
@@ -156,21 +146,10 @@ export default function HomeStats() {
   const dispatch = useAppDispatch()
   const { user, token } = useAppSelector((state) => state.auth)
   const { items: groups, loading: groupsLoading } = useAppSelector((state) => state.groups)
-  const { allBalances, allBalancesLoading } = useAppSelector((state) => state.expenses)
   const {
     userItems: userPayments,
     userLoading: userPaymentsLoading,
   } = useAppSelector((state) => state.payments)
-
-  const [statsData, setStatsData] = useState<StatsData>({
-    totalPaid: 0,
-    totalPayments: 0,
-    completedPayments: 0,
-    pendingPayments: 0,
-    completedRate: 0,
-    groupsCount: 0,
-    totalBalance: 0,
-  })
 
   const [loadedToken, setLoadedToken] = useState<string | null>(null)
 
@@ -179,18 +158,10 @@ export default function HomeStats() {
     let cancelled = false
 
     const load = async () => {
-      const [groupsResult] = await Promise.all([
+      await Promise.all([
         dispatch(fetchMyGroups(token)),
         dispatch(fetchUserPayments({ token })),
       ])
-      if (!cancelled && fetchMyGroups.fulfilled.match(groupsResult)) {
-        await dispatch(
-          fetchAllGroupBalances({
-            token,
-            groupIds: groupsResult.payload.map((group) => group._id),
-          })
-        )
-      }
       if (!cancelled) setLoadedToken(token)
     }
 
@@ -200,46 +171,27 @@ export default function HomeStats() {
     }
   }, [dispatch, token])
 
-  useEffect(() => {
-    if (loadedToken === token && groups.length > 0) {
-      let totalPaid = 0
-      let totalBalance = 0
-      const userId = user?.id ?? user?._id ?? ''
-
-      for (const group of groups) {
-        const transactions = allBalances[group._id]?.transactions ?? []
-        for (const transaction of transactions) {
-          if (transaction.from._id === userId) {
-            totalPaid += Math.max(0, transaction.amount)
-          }
-          if (transaction.to._id === userId) {
-            totalBalance += Math.max(0, transaction.amount)
-          } else if (transaction.from._id === userId) {
-            totalBalance -= Math.max(0, transaction.amount)
-          }
-        }
-      }
-
-      const completedPayments = userPayments.filter((p) => p.status === 'completed').length
-      const pendingPayments = userPayments.filter((p) => p.status === 'pending').length
-      const totalPayments = userPayments.length
-
-      const completedRate = totalPayments > 0 ? (completedPayments / totalPayments) * 100 : 100
-
-      setStatsData({
-        totalPaid: round2(totalPaid),
-        totalPayments,
-        completedPayments,
-        pendingPayments,
-        completedRate: Math.round(completedRate),
-        groupsCount: groups.length,
-        totalBalance: round2(Math.abs(totalBalance)),
-      })
-    }
-  }, [loadedToken, token, groups, allBalances, userPayments, user])
-
-  const isLoading = Boolean(token) && (loadedToken !== token || groupsLoading || allBalancesLoading || userPaymentsLoading)
   const userId = user?.id ?? user?._id ?? ''
+  const statsData = useMemo(() => {
+    const totalPaid = round2(
+      userPayments
+        .filter((p) => idOf(p.payerId) === userId && p.status === 'completed')
+        .reduce((sum, p) => sum + p.amount, 0)
+    )
+    const completedPayments = userPayments.filter((p) => p.status === 'completed').length
+    const totalPayments = userPayments.length
+    const completedRate = totalPayments > 0 ? Math.round((completedPayments / totalPayments) * 100) : 100
+
+    return {
+      totalPaid,
+      totalPayments,
+      completedPayments,
+      completedRate,
+      groupsCount: groups.length,
+    }
+  }, [groups.length, userPayments, userId])
+
+  const isLoading = Boolean(token) && (loadedToken !== token || groupsLoading || userPaymentsLoading)
   // La puntuación la calcula y guarda el servidor (ver utils/trustScore.ts); aquí solo se muestra
   const trustScore = user?.trustScore ?? 0
 
