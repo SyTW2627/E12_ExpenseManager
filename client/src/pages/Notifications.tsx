@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from './AuthVisual'
 import { useAppDispatch, useAppSelector } from '../store'
 import {
+  deleteNotification,
   fetchNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
@@ -48,7 +49,7 @@ const extractGroupInfo = (groupRef: NotificationItem['groupId']) => {
 export default function NotificationsPanel({ id, onOpenGroup, onClose }: NotificationsPanelProps) {
   const dispatch = useAppDispatch()
   const token = useAppSelector((state) => state.auth.token)
-  const { items, loading, error, markingId, markingAll } = useAppSelector((state) => state.notifications)
+  const { items, loading, error, markingId, markingAll, deletingId } = useAppSelector((state) => state.notifications)
   const [filter, setFilter] = useState<FilterMode>('all')
 
   useEffect(() => {
@@ -68,6 +69,11 @@ export default function NotificationsPanel({ id, onOpenGroup, onClose }: Notific
   const handleMarkAllAsRead = () => {
     if (!token || unreadCount === 0) return
     dispatch(markAllNotificationsAsRead({ token }))
+  }
+
+  const handleDelete = (notificationId: string) => {
+    if (!token) return
+    dispatch(deleteNotification({ token, id: notificationId }))
   }
 
   const handleOpenGroup = (notification: NotificationItem, groupId: string) => {
@@ -151,7 +157,7 @@ export default function NotificationsPanel({ id, onOpenGroup, onClose }: Notific
           <ul className="notifications-list">
             {visibleItems.map((notification) => {
               const { id: targetGroupId, name: groupName } = extractGroupInfo(notification.groupId)
-              const isBusy = markingId === notification._id || markingAll
+              const isBusy = markingId === notification._id || deletingId === notification._id || markingAll
 
               return (
                 <li
@@ -193,6 +199,16 @@ export default function NotificationsPanel({ id, onOpenGroup, onClose }: Notific
                         Ver grupo <Icon name="arrow" size={14} />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="notification-btn notification-btn--danger"
+                      aria-label="Eliminar notificación"
+                      disabled={isBusy}
+                      onClick={() => handleDelete(notification._id)}
+                    >
+                      <Icon name="trash" size={14} />
+                      {deletingId === notification._id ? 'Eliminando...' : 'Eliminar'}
+                    </button>
                   </div>
                 </li>
               )

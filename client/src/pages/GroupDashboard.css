@@ -342,3 +342,233 @@
 .group-member__trust--high { background: #e5f5ec; color: #17784b; }
 .group-member__trust--mid { background: #fdf3dc; color: #8a5a00; }
 .group-member__trust--low { background: #fdecea; color: #b03427; }
+
+.group-dashboard__edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d6dae6;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a2340;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.group-dashboard__edit:hover { border-color: #ac9cff; background: #f7f5ff; color: #6450c4; }
+
+.group-editor {
+  margin: 18px 0 0;
+  padding: 18px 20px;
+  border: 1px solid #d7cdfc;
+  border-radius: 16px;
+  background: #f8f6ff;
+  display: grid;
+  gap: 14px;
+}
+
+.group-editor__row,
+.expense-editor__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.expense-editor__row {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.group-editor__field,
+.expense-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.group-editor__field label,
+.expense-editor__field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4b5572;
+}
+
+.group-editor__field input,
+.expense-editor__field input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d6dae6;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  color: #1a2340;
+}
+
+.group-editor__field input:focus,
+.expense-editor__field input:focus {
+  outline: 2px solid #ac9cff;
+  outline-offset: 1px;
+  border-color: #8972f5;
+}
+
+.group-editor__actions,
+.expense-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.group-editor__save {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #7661d7;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.group-editor__save:hover:not(:disabled) { background: #6450c4; }
+.group-editor__save:disabled { opacity: .6; cursor: not-allowed; }
+
+.group-editor__cancel {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d6dae6;
+  border-radius: 10px;
+  background: #fff;
+  color: #4b5572;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.group-editor__cancel:hover:not(:disabled) { background: #f4f5fa; }
+
+.group-editor__error,
+.expense-editor__error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c0392b;
+}
+
+.group-expense__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.group-expense__edit {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e3e6f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #4b5572;
+  cursor: pointer;
+}
+.group-expense__edit:hover { border-color: #ac9cff; background: #f7f5ff; color: #7661d7; }
+
+.expense-editor {
+  flex-basis: 100%;
+  margin-top: 6px;
+  padding: 14px 16px;
+  border: 1px solid #e3e6f0;
+  border-radius: 12px;
+  background: #fafbff;
+  display: grid;
+  gap: 12px;
+}
+
+.expense-editor__note {
+  margin: 0;
+  font-size: 13px;
+  color: #69738d;
+}
+
+.expense-editor__split {
+  display: grid;
+  gap: 10px;
+}
+
+.expense-editor__modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a2340;
+}
+
+.expense-editor__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.expense-editor__total {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6450c4;
+}
+
+.expense-editor__participants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.expense-editor__participant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid #eef0f6;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  color: #1a2340;
+}
+
+.expense-editor__participant label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.expense-editor__percent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.expense-editor__percent input {
+  width: 72px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d6dae6;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .group-editor__row,
+  .expense-editor__row { grid-template-columns: 1fr; }
+}

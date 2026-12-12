@@ -32,6 +32,13 @@ export interface NewExpense {
   participants?: { userId: string; share: number }[]
 }
 
+export interface UpdateExpensePayload {
+  concept: string
+  amount: number
+  splitMode?: 'equal' | 'percentage'
+  participants?: { userId: string; share: number }[]
+}
+
 export interface MemberBalance {
   user: GroupMember
   balance: number
@@ -224,6 +231,37 @@ export const deleteExpense = createAsyncThunk<string, { token: string; expenseId
   }
 )
 
+export const updateExpense = createAsyncThunk<
+  Expense,
+  { token: string; expenseId: string; updates: UpdateExpensePayload },
+  { rejectValue: string }
+>('expenses/updateExpense', async ({ token, expenseId, updates }, { rejectWithValue }) => {
+  try {
+    const response = await fetch(`http://localhost:5000/api/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(updates),
+    })
+
+    const data: Partial<Expense> & { message?: string } = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      if (response.status === 401) return rejectWithValue(SESSION_EXPIRED_MESSAGE)
+      return rejectWithValue(data.message ?? 'No se pudo actualizar el gasto.')
+    }
+
+    if (!data._id) {
+      return rejectWithValue('La respuesta del servidor no es válida.')
+    }
+    return data as Expense
+  } catch {
+    return rejectWithValue('No se pudo conectar con el servidor.')
+  }
+})
+
 const expensesSlice = createSlice({
   name: 'expenses',
   initialState,
@@ -297,6 +335,10 @@ const expensesSlice = createSlice({
       })
       .addCase(deleteExpense.fulfilled, (state, action) => {
         state.items = state.items.filter((item) => item._id !== action.payload)
+      })
+      .addCase(updateExpense.fulfilled, (state, action) => {
+        const index = state.items.findIndex((item) => item._id === action.payload._id)
+        if (index >= 0) state.items[index] = action.payload
       })
       .addCase(logout, () => initialState)
   },

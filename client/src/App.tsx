@@ -35,42 +35,45 @@ function App() {
     return () => window.removeEventListener('popstate', onNavigation)
   }, [])
 
+  const effectivePath =
+    isAuthenticated && !isPrivatePath(path)
+      ? '/dashboard'
+      : !isAuthenticated && isPrivatePath(path)
+        ? '/login'
+        : path
+
   // redirige al inicio tras autenticarse y al login al cerrar sesión.
   useEffect(() => {
-    if (isAuthenticated && !isPrivatePath(path)) {
-      window.history.replaceState(null, '', '/dashboard')
-      setPath('/dashboard')
-    } else if (!isAuthenticated && isPrivatePath(path)) {
-      window.history.replaceState(null, '', '/login')
-      setPath('/login')
+    if (window.location.pathname !== effectivePath) {
+      window.history.replaceState(null, '', effectivePath)
     }
-  }, [isAuthenticated, path])
-  
+  }, [effectivePath])
+
   const navigatePrivate = (destination: string) => {
-    if (destination === path) return
+    if (destination === effectivePath) return
     window.history.pushState(null, '', destination)
     setPath(destination)
   }
 
   useEffect(() => {
     const pageTitle = isAuthenticated
-      ? path === '/grupos'
+      ? effectivePath === '/grupos'
         ? 'Mis grupos'
-        : groupIdFromPath(path)
+        : groupIdFromPath(effectivePath)
           ? 'Grupo'
-          : path === '/gastos'
+          : effectivePath === '/gastos'
             ? 'Gastos'
             : 'Inicio'
-      : path === '/register' ? 'Crear cuenta' : 'Iniciar sesión'
+      : effectivePath === '/register' ? 'Crear cuenta' : 'Iniciar sesión'
 
     document.title = `${pageTitle} | Cuentas Claras`
-  }, [isAuthenticated, path])
+  }, [isAuthenticated, effectivePath])
 
   if (isAuthenticated) {
-    const groupId = groupIdFromPath(path)
+    const groupId = groupIdFromPath(effectivePath)
     return (
       <Dashboard
-        section={groupId ? 'groups' : sectionByPath[path as PrivatePath] ?? 'home'}
+        section={groupId ? 'groups' : sectionByPath[effectivePath as PrivatePath] ?? 'home'}
         groupId={groupId}
         onNavigate={(section) => navigatePrivate(pathBySection[section])}
         onOpenGroup={(id) => navigatePrivate(`/grupos/${encodeURIComponent(id)}`)}
@@ -78,7 +81,7 @@ function App() {
     )
   }
 
-  if (path === '/register') return <Register />
+  if (effectivePath === '/register') return <Register />
   return <Login />
 }
 
