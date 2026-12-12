@@ -56,7 +56,6 @@ export default function PayDebt({ groupId, receiver, remaining, formatMoney }: P
           value={amount}
           onChange={(event) => { setAmount(event.target.value); setError('') }}
           disabled={saving}
-          autoFocus
         />
       </label>
       <button type="submit" className="payment-button payment-button--solid" disabled={saving}>

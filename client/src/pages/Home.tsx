@@ -15,7 +15,14 @@ import HomePendingSummary from './HomePendingSummary'
 import HomeStats from './HomeStats'
 import './Home.css'
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const isValidEmail = (value: string) => {
+  if (!value || /\s/.test(value)) return false
+  const atIndex = value.indexOf('@')
+  if (atIndex <= 0 || atIndex !== value.lastIndexOf('@')) return false
+  const domain = value.slice(atIndex + 1)
+  const dotIndex = domain.indexOf('.')
+  return dotIndex > 0 && domain.lastIndexOf('.') < domain.length - 1
+}
 // Deben coincidir con las validaciones del backend (userController)
 const MIN_PASSWORD_LENGTH = 8
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -25,7 +32,7 @@ function readAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(reader.error)
+    reader.onerror = () => reject(reader.error ?? new Error('No se pudo leer la imagen.'))
     reader.readAsDataURL(file)
   })
 }
@@ -103,7 +110,7 @@ function ProfilePanel() {
     event.preventDefault()
     if (!token || !userId) return
     if (!trimmedName) return setLocalError('El nombre no puede estar vacío.')
-    if (!EMAIL_PATTERN.test(trimmedEmail)) return setLocalError('Introduce un correo electrónico válido.')
+    if (!isValidEmail(trimmedEmail)) return setLocalError('Introduce un correo electrónico válido.')
 
     const result = await dispatch(updateProfile({ token, userId, name: trimmedName, email: trimmedEmail }))
     if (updateProfile.fulfilled.match(result)) {

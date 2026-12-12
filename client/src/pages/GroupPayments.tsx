@@ -53,7 +53,7 @@ function PendingPayment({ payment, isPayer, formatMoney, formatDate }: {
           <button type="button" className="payment-button payment-button--solid" onClick={() => run(confirmPayment)} disabled={saving}>
             {saving ? 'Confirmando...' : 'Sí, lo he recibido'}
           </button>
-          <button type="button" className="payment-button" onClick={() => { setConfirming(false); setError('') }} disabled={saving} autoFocus>
+          <button type="button" className="payment-button" onClick={() => { setConfirming(false); setError('') }} disabled={saving}>
             Todavía no
           </button>
         </div>

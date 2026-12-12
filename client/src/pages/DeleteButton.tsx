@@ -48,7 +48,6 @@ export default function DeleteButton({ label, question, compact = false, disable
         className="delete-button delete-button--cancel"
         onClick={() => { setConfirming(false); setError(null) }}
         disabled={deleting}
-        autoFocus
       >
         Cancelar
       </button>

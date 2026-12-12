@@ -16,6 +16,7 @@ import { refreshAllTrustScores } from './utils/trustScore.js';
 
 // Inicializar la aplicación de Express
 const app = express();
+app.disable('x-powered-by');
 
 const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',')
@@ -69,4 +70,7 @@ const start = async () => {
   });
 };
 
-start();
+start().catch((error: unknown) => {
+  console.error('Error al iniciar el servidor:', error);
+  process.exit(1);
+});

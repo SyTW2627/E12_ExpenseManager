@@ -5,7 +5,13 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 
 // Redux controla el acceso; las rutas solo deciden qué sección se muestra.
-const currentPath = () => window.location.pathname.replace(/\/+$/, '') || '/'
+const currentPath = () => {
+  let pathname = window.location.pathname
+  while (pathname.length > 1 && pathname.endsWith('/')) {
+    pathname = pathname.slice(0, -1)
+  }
+  return pathname || '/'
+}
 const privatePaths = ['/dashboard', '/grupos', '/gastos']
 
 type PrivatePath = '/dashboard' | '/grupos' | '/gastos'
