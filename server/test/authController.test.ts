@@ -88,7 +88,6 @@ describe('Controlador authController - registerUser y loginUser', () => {
       assert.equal(res.statusCode, 500);
       assert.deepEqual(res.body, {
         message: 'Error interno del servidor',
-        error: 'DB connection lost',
       });
     });
   });
@@ -179,7 +178,6 @@ describe('Controlador authController - registerUser y loginUser', () => {
       assert.equal(res.statusCode, 500);
       assert.deepEqual(res.body, {
         message: 'Error interno del servidor',
-        error: 'DB timeout',
       });
     });
   });

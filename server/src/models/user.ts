@@ -34,7 +34,7 @@ const UserSchema = new Schema<UserDocumentInterface>({
   password: {
     type: String,
     required: [true, "La contraseña es obligatoria"],
-    minlength: [6, "La contraseña debe contener al menos 6 caracteres"],
+    minlength: [8, "La contraseña debe contener al menos 8 caracteres"],
   },
   trustScore: {
     type: Number,

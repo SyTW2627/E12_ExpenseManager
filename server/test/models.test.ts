@@ -34,11 +34,11 @@ describe('Modelos de Mongoose - Validaciones y lógica interna', () => {
       });
     });
 
-    it('debe rechazar una contraseña de menos de 6 caracteres', async () => {
+    it('debe rechazar una contraseña de menos de 8 caracteres', async () => {
       const user = new User({
         name: 'Álvaro',
         email: 'alvaro@ull.edu.es',
-        password: '123',
+        password: '1234567',
       });
 
       await assert.rejects(async () => {

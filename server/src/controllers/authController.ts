@@ -1,6 +1,7 @@
 import express from 'express';
 import { User } from '../models/user.js';
-import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken';
+import { handleControllerError } from '../utils/handleError.js';
 
 /**
  * Genera un token JWT para un usuario dado.
@@ -81,9 +82,8 @@ export const registerUser = async (req: express.Request, res: express.Response) 
       }
     });
 
-  } catch (error: any) {
-    console.error('Error en el registro:', error);
-    res.status(500).json({ message: 'Error interno del servidor', error: error.message });
+  } catch (error: unknown) {
+    handleControllerError(res, error);
   }
 };
 
@@ -136,8 +136,7 @@ export const loginUser = async (req: express.Request, res: express.Response) => 
       }
     });
 
-  } catch (error: any) {
-    console.error('Error en el login:', error);
-    res.status(500).json({ message: 'Error interno del servidor', error: error.message });
+  } catch (error: unknown) {
+    handleControllerError(res, error);
   }
 };

@@ -6,6 +6,7 @@ import { Types } from 'mongoose';
 vi.mock('../src/utils/trustScore.js', () => ({ refreshTrustScores: vi.fn(async () => {}) }));
 
 import { Payment } from '../src/models/payment.js';
+import { Expense } from '../src/models/expense.js';
 import { Group } from '../src/models/group.js';
 import { Notification } from '../src/models/notification.js';
 import {
@@ -114,6 +115,10 @@ describe('Controlador paymentController', () => {
         createdBy: new Types.ObjectId(receiverId),
         members: [new Types.ObjectId(payerId)],
       })) as any);
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: receiverId, amount: 50, participants: [{ userId: payerId, share: 100 }] },
+      ] as any);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
       vi.spyOn(Payment.prototype, 'save').mockImplementation((async function (this: any) {
         return this;
       }) as any);
@@ -135,18 +140,56 @@ describe('Controlador paymentController', () => {
       assert.equal(res.body.payerId.toString(), payerId);
     });
 
+    it('debe devolver 400 si el importe es <= 0, no hay deuda o supera la deuda pendiente', async () => {
+      vi.spyOn(Group, 'findById').mockImplementation((async () => ({
+        createdBy: new Types.ObjectId(payerId),
+        members: [new Types.ObjectId(payerId), new Types.ObjectId(receiverId)],
+      })) as any);
+
+      const negativeRes = createMockRes();
+      await createPayment(createMockReq({ user: { id: payerId }, body: { groupId, receiverId, amount: -5 } }), negativeRes);
+      assert.equal(negativeRes.statusCode, 400);
+
+      vi.spyOn(Expense, 'find').mockResolvedValue([]);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+      const noDebtRes = createMockRes();
+      await createPayment(createMockReq({ user: { id: payerId }, body: { groupId, receiverId, amount: 10 } }), noDebtRes);
+      assert.equal(noDebtRes.statusCode, 400);
+      assert.deepEqual(noDebtRes.body, { message: 'No tienes deuda pendiente con este miembro en el grupo' });
+
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: receiverId, amount: 30, participants: [{ userId: payerId, share: 100 }] },
+      ] as any);
+      const excessRes = createMockRes();
+      await createPayment(createMockReq({ user: { id: payerId }, body: { groupId, receiverId, amount: 35 } }), excessRes);
+      assert.equal(excessRes.statusCode, 400);
+      assert.match(excessRes.body.message, /supera tu deuda pendiente/);
+
+      vi.spyOn(Payment, 'find').mockResolvedValue([
+        { payerId, receiverId, amount: 20, status: 'pending' },
+      ] as any);
+      const pendingExcessRes = createMockRes();
+      await createPayment(createMockReq({ user: { id: payerId }, body: { groupId, receiverId, amount: 15 } }), pendingExcessRes);
+      assert.equal(pendingExcessRes.statusCode, 400);
+      assert.match(pendingExcessRes.body.message, /10\.00/);
+    });
+
     it('debe devolver 400 si falla al guardar el pago', async () => {
       vi.spyOn(Group, 'findById').mockImplementation((async () => ({
         createdBy: new Types.ObjectId(payerId),
         members: [new Types.ObjectId(payerId), new Types.ObjectId(receiverId)],
       })) as any);
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: receiverId, amount: 50, participants: [{ userId: payerId, share: 100 }] },
+      ] as any);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
       vi.spyOn(Payment.prototype, 'save').mockImplementation((async () => {
         throw new Error('Validation error');
       }) as any);
 
       const req = createMockReq({
         user: { id: payerId },
-        body: { groupId, receiverId, amount: -5 },
+        body: { groupId, receiverId, amount: 25 },
       });
       const res = createMockRes();
 
@@ -534,6 +577,10 @@ describe('Controlador paymentController', () => {
         createdBy: new Types.ObjectId(payerId),
         members: [new Types.ObjectId(payerId), new Types.ObjectId(receiverId)],
       })) as any);
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: receiverId, amount: 50, participants: [{ userId: payerId, share: 100 }] },
+      ] as any);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
       vi.spyOn(Payment.prototype, 'save').mockImplementation((async function (this: any) {
         return this;
       }) as any);

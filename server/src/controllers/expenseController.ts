@@ -9,10 +9,11 @@ import { Notification, type NotificationType } from '../models/notification.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 import { calculateBalances, planSettles, simplifyDebts, toPlan } from '../utils/simplifyDebts.js';
 import { playAllOrNothing, type AllOrNothingResult } from '../utils/allOrNothing.js';
+import { handleControllerError } from '../utils/handleError.js';
 
 /**
  * Devuelve los gastos simplificados de un grupo: el saldo neto de cada miembro
- * y el mínimo número de transferencias necesarias para saldar todas las deudas.
+ * y un conjunto reducido de transferencias para saldar todas las deudas (simplificación voraz).
  * Se tienen en cuenta los pagos ya completados entre miembros.
  */
 export const getSimplifiedExpenses = async (req: AuthRequest, res: Response) => {
@@ -66,7 +67,7 @@ export const getSimplifiedExpenses = async (req: AuthRequest, res: Response) => 
       })),
     });
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -96,14 +97,18 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
     if (!isValidObjectId(finalPayerId) || !isGroupMember(finalPayerId.toString())) {
       return res.status(400).send({ message: 'El pagador debe ser miembro del grupo' });
     }
+    if (finalPayerId.toString() !== userId) {
+      const msg =
+        splitMode === 'allOrNothing'
+          ? 'Solo quien paga el gasto puede jugar a Todo o nada'
+          : 'No puedes registrar un gasto a nombre de otro miembro';
+      return res.status(403).send({ message: msg });
+    }
 
     let finalParticipants = participants;
     let allOrNothingResult: AllOrNothingResult | undefined;
 
     if (splitMode === 'allOrNothing') {
-      if (finalPayerId.toString() !== userId) {
-        return res.status(403).send({ message: 'Solo quien paga el gasto puede jugar a Todo o nada' });
-      }
       const memberIds = [...new Set([...group.members.map((m) => m.toString()), group.createdBy.toString()])];
       const playerIds = participants === undefined
         ? memberIds
@@ -200,7 +205,7 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
 
     res.status(201).send(expense);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -244,7 +249,7 @@ export const getExpenses = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(expenses);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -269,12 +274,12 @@ export const getExpenseById = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(expense);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
 export const updateExpense = async (req: AuthRequest, res: Response) => {
-  const allowedUpdates = ['concept', 'amount', 'payerId', 'splitMode', 'participants'];
+  const allowedUpdates = ['concept', 'amount', 'splitMode', 'participants'];
   const updates = Object.keys(req.body);
   const isValidOperation = updates.every((update) => allowedUpdates.includes(update));
 
@@ -316,13 +321,6 @@ export const updateExpense = async (req: AuthRequest, res: Response) => {
 
     if (expense.splitMode === 'roulette' ? updates.some((u) => !['concept', 'amount'].includes(u)) : req.body.splitMode === 'roulette') {
       return res.status(400).send({ message: 'El reparto de la ruleta no se puede modificar' });
-    }
-
-    // Si se actualiza el pagador, validar que pertenezca al grupo
-    if (req.body.payerId) {
-      if (!isValidObjectId(req.body.payerId) || !isGroupMember(req.body.payerId.toString())) {
-        return res.status(400).send({ message: 'El nuevo pagador debe pertenecer al grupo' });
-      }
     }
 
     // Se eligen las configuraciones anteriores si no se han definido nuevas
@@ -370,7 +368,7 @@ export const updateExpense = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(expense);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -383,13 +381,17 @@ export const deleteExpense = async (req: AuthRequest, res: Response) => {
       return res.status(404).send({ message: 'Gasto no encontrado' });
     }
 
-    if (expense.payerId.toString() !== userId) {
-      return res.status(403).send({ message: 'Solo quien pagó el gasto puede eliminarlo' });
+    const group = await Group.findById(expense.groupId);
+    const isPayer = expense.payerId.toString() === userId;
+    const isGroupCreator = group?.createdBy?.toString() === userId;
+
+    if (!isPayer && !isGroupCreator) {
+      return res.status(403).send({ message: 'Solo quien pagó el gasto o el creador del grupo puede eliminarlo' });
     }
 
     await expense.deleteOne();
     res.status(200).send(expense);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };

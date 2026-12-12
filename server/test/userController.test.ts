@@ -1,7 +1,14 @@
 import { describe, it, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
+
+vi.mock('../src/utils/trustScore.js', () => ({ refreshTrustScores: vi.fn(async () => {}) }));
+
 import { User } from '../src/models/user.js';
+import { Group } from '../src/models/group.js';
+import { Expense } from '../src/models/expense.js';
+import { Payment } from '../src/models/payment.js';
+import { Notification } from '../src/models/notification.js';
 import {
   getUsers,
   getMe,
@@ -505,7 +512,11 @@ describe('Controlador userController', () => {
       assert.deepEqual(res.body, { message: 'Solo puedes eliminar tu propia cuenta' });
     });
 
-    it('debe eliminar la propia cuenta y devolver 200', async () => {
+    it('debe eliminar la propia cuenta sin grupos ni pagos pendientes y devolver 200', async () => {
+      vi.spyOn(User, 'findById').mockResolvedValue({ _id: currentUserId, name: 'Álvaro' } as any);
+      vi.spyOn(Payment, 'exists').mockResolvedValue(null);
+      vi.spyOn(Group, 'find').mockResolvedValue([]);
+      const notifDelete = vi.spyOn(Notification, 'deleteMany').mockResolvedValue({ deletedCount: 0 } as any);
       vi.spyOn(User, 'findByIdAndDelete').mockImplementation((async () => ({
         _id: currentUserId,
         name: 'Álvaro',
@@ -521,10 +532,94 @@ describe('Controlador userController', () => {
 
       assert.equal(res.statusCode, 200);
       assert.equal(res.body._id, currentUserId);
+      assert.deepEqual(notifDelete.mock.calls, [[{ userId: currentUserId }]]);
+    });
+
+    it('debe devolver 409 si el usuario tiene pagos pendientes', async () => {
+      vi.spyOn(User, 'findById').mockResolvedValue({ _id: currentUserId } as any);
+      vi.spyOn(Payment, 'exists').mockResolvedValue({ _id: new Types.ObjectId() } as any);
+      const deleteSpy = vi.spyOn(User, 'findByIdAndDelete');
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+      });
+      const res = createMockRes();
+
+      await deleteUser(req, res);
+
+      assert.equal(res.statusCode, 409);
+      assert.equal(deleteSpy.mock.calls.length, 0);
+    });
+
+    it('debe devolver 409 si el usuario tiene saldo distinto de 0 en algún grupo', async () => {
+      const groupId = new Types.ObjectId();
+      vi.spyOn(User, 'findById').mockResolvedValue({ _id: currentUserId } as any);
+      vi.spyOn(Payment, 'exists').mockResolvedValue(null);
+      vi.spyOn(Group, 'find').mockResolvedValue([
+        { _id: groupId, createdBy: new Types.ObjectId(otherUserId), members: [new Types.ObjectId(currentUserId), new Types.ObjectId(otherUserId)] },
+      ] as any);
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: otherUserId, amount: 20, participants: [{ userId: currentUserId, share: 50 }, { userId: otherUserId, share: 50 }] },
+      ] as any);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+      const deleteSpy = vi.spyOn(User, 'findByIdAndDelete');
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+      });
+      const res = createMockRes();
+
+      await deleteUser(req, res);
+
+      assert.equal(res.statusCode, 409);
+      assert.equal(deleteSpy.mock.calls.length, 0);
+    });
+
+    it('debe transferir createdBy si hay otros miembros y borrar grupos donde era el único miembro', async () => {
+      const sharedGroupId = new Types.ObjectId();
+      const soloGroupId = new Types.ObjectId();
+      const sharedGroup: any = {
+        _id: sharedGroupId,
+        createdBy: new Types.ObjectId(currentUserId),
+        members: [new Types.ObjectId(currentUserId), new Types.ObjectId(otherUserId)],
+        save: vi.fn(async () => sharedGroup),
+      };
+      const soloGroup: any = {
+        _id: soloGroupId,
+        createdBy: new Types.ObjectId(currentUserId),
+        members: [new Types.ObjectId(currentUserId)],
+        deleteOne: vi.fn(async () => {}),
+      };
+
+      vi.spyOn(User, 'findById').mockResolvedValue({ _id: currentUserId, name: 'Álvaro' } as any);
+      vi.spyOn(Payment, 'exists').mockResolvedValue(null);
+      vi.spyOn(Group, 'find').mockResolvedValue([sharedGroup, soloGroup]);
+      vi.spyOn(Expense, 'find').mockResolvedValue([]);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+      vi.spyOn(Expense, 'deleteMany').mockResolvedValue({} as any);
+      vi.spyOn(Payment, 'deleteMany').mockResolvedValue({} as any);
+      vi.spyOn(Notification, 'deleteMany').mockResolvedValue({} as any);
+      vi.spyOn(User, 'findByIdAndDelete').mockResolvedValue({ _id: currentUserId, name: 'Álvaro' } as any);
+
+      const req = createMockReq({
+        user: { id: currentUserId },
+        params: { id: currentUserId },
+      });
+      const res = createMockRes();
+
+      await deleteUser(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(sharedGroup.members.length, 1);
+      assert.equal(sharedGroup.createdBy.toString(), otherUserId);
+      assert.equal(sharedGroup.save.mock.calls.length, 1);
+      assert.equal(soloGroup.deleteOne.mock.calls.length, 1);
     });
 
     it('debe devolver 404 si el usuario a eliminar no existe', async () => {
-      vi.spyOn(User, 'findByIdAndDelete').mockImplementation((async () => null) as any);
+      vi.spyOn(User, 'findById').mockResolvedValue(null);
 
       const req = createMockReq({
         user: { id: currentUserId },
@@ -538,8 +633,9 @@ describe('Controlador userController', () => {
       assert.deepEqual(res.body, { message: 'Usuario no encontrado' });
     });
 
-    it('debe devolver 500 si findByIdAndDelete falla', async () => {
-      vi.spyOn(User, 'findByIdAndDelete').mockImplementation((async () => {
+    it('debe devolver 500 sin exponer detalles si la consulta falla', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(User, 'findById').mockImplementation((async () => {
         throw new Error('DB error');
       }) as any);
 
@@ -552,6 +648,7 @@ describe('Controlador userController', () => {
       await deleteUser(req, res);
 
       assert.equal(res.statusCode, 500);
+      assert.deepEqual(res.body, { message: 'Error interno del servidor' });
     });
   });
 });

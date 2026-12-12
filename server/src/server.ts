@@ -17,7 +17,22 @@ import { refreshAllTrustScores } from './utils/trustScore.js';
 // Inicializar la aplicación de Express
 const app = express();
 
-app.use(cors()); // Permite que el frontend  se comunique con este backend
+const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error('Origen no permitido por CORS'));
+    },
+  })
+); // Permite que el frontend autorizado se comunique con este backend
 // Permite leer los datos en JSON. El límite es mayor que el por defecto para admitir fotos de perfil (máx. 2 MB)
 app.use(express.json({ limit: '3mb' }));
 
