@@ -1,10 +1,12 @@
 import type { Response } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { Payment } from '../models/payment.js';
+import { Expense } from '../models/expense.js';
 import { Group } from '../models/group.js';
 import { Notification } from '../models/notification.js';
-import { subtractPayment, toPlan } from '../utils/simplifyDebts.js';
+import { calculateBalances, planSettles, simplifyDebts, subtractPayment, toPlan } from '../utils/simplifyDebts.js';
 import { refreshTrustScores } from '../utils/trustScore.js';
+import { handleControllerError } from '../utils/handleError.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createPayment = async (req: AuthRequest, res: Response) => {
@@ -38,11 +40,50 @@ export const createPayment = async (req: AuthRequest, res: Response) => {
       return res.status(400).send({ message: 'El receptor no pertenece a este grupo' });
     }
 
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).send({ message: 'El importe del pago debe ser mayor que 0' });
+    }
+
+    const expenses = await Expense.find({ groupId });
+    const groupPayments = await Payment.find({ groupId });
+    const memberIds = [...new Set([...group.members.map((m) => m.toString()), group.createdBy.toString()])];
+    const completedPayments = groupPayments.filter((p) => p.status === 'completed');
+    const balances = calculateBalances(expenses, completedPayments, memberIds);
+    const savedPlan = toPlan(group.settlement);
+    const transactions = planSettles(savedPlan, balances) ? savedPlan : simplifyDebts(balances);
+
+    const myBalanceCents = balances.get(userId!) ?? 0;
+    const receiverBalanceCents = balances.get(receiverId) ?? 0;
+    const myPending = groupPayments.filter(
+      (p) => p.status === 'pending' && p.payerId.toString() === userId
+    );
+    const pendingTotalCents = myPending.reduce((acc, p) => acc + Math.round(Number(p.amount) * 100), 0);
+    const pendingToReceiverCents = myPending
+      .filter((p) => p.receiverId.toString() === receiverId)
+      .reduce((acc, p) => acc + Math.round(Number(p.amount) * 100), 0);
+
+    const plannedLine = transactions.find((t) => t.from === userId && t.to === receiverId);
+    const lineLimitCents = plannedLine
+      ? Math.round(plannedLine.amount * 100) - pendingToReceiverCents
+      : Math.min(-myBalanceCents, receiverBalanceCents) - pendingToReceiverCents;
+    const remainingCents = Math.min(lineLimitCents, -myBalanceCents - pendingTotalCents);
+    const amountCents = Math.round(numericAmount * 100);
+
+    if (myBalanceCents >= 0 || receiverBalanceCents <= 0 || remainingCents <= 0) {
+      return res.status(400).send({ message: 'No tienes deuda pendiente con este miembro en el grupo' });
+    }
+    if (amountCents > remainingCents) {
+      return res.status(400).send({
+        message: `El importe supera tu deuda pendiente con este miembro (máximo ${(remainingCents / 100).toFixed(2)} €)`,
+      });
+    }
+
     // Asignar al usuario autenticado como payerId
     const payment = new Payment({
       groupId,
       receiverId,
-      amount,
+      amount: amountCents / 100,
       payerId: userId,
     });
 
@@ -67,7 +108,7 @@ export const createPayment = async (req: AuthRequest, res: Response) => {
 
     res.status(201).send(payment);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -90,7 +131,7 @@ export const getPayments = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(payments);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -117,7 +158,7 @@ export const getPaymentById = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(payment);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -188,7 +229,7 @@ export const updatePayment = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(payment);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -216,6 +257,6 @@ export const deletePayment = async (req: AuthRequest, res: Response) => {
     await refreshTrustScores(involvedUsers);
     res.status(200).send(payment);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };

@@ -1,28 +1,41 @@
 import type { Response } from 'express';
+import { isValidObjectId } from 'mongoose';
 import { Group } from '../models/group.js';
 import { Expense } from '../models/expense.js';
 import { Payment } from '../models/payment.js';
 import { Notification } from '../models/notification.js';
+import { User } from '../models/user.js';
 import { calculateBalances } from '../utils/simplifyDebts.js';
 import { refreshTrustScores } from '../utils/trustScore.js';
+import { handleControllerError } from '../utils/handleError.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const createGroup = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
+    const { name, description, members: rawMembers } = req.body ?? {};
 
-    // Se guardan los miembros que vienen en el body de la petición
-    const members: string[] = Array.isArray(req.body.members) ? req.body.members : [];
-
-    if (userId && !members.includes(userId)) {
-      members.push(userId);
+    if (
+      rawMembers !== undefined &&
+      (!Array.isArray(rawMembers) || rawMembers.some((m) => typeof m !== 'string' || !isValidObjectId(m)))
+    ) {
+      return res.status(400).send({ message: 'Los miembros indicados no son válidos' });
     }
 
-    // Se le añaden los campos
+    const members = [...new Set([...(Array.isArray(rawMembers) ? rawMembers : []), ...(userId ? [userId] : [])])];
+    const otherMembers = members.filter((id) => id !== userId);
+    if (otherMembers.length > 0) {
+      const existingCount = await User.countDocuments({ _id: { $in: otherMembers } });
+      if (existingCount !== otherMembers.length) {
+        return res.status(400).send({ message: 'Uno o más miembros indicados no existen' });
+      }
+    }
+
     const group = new Group({
-      ...req.body,
+      name,
+      ...(description !== undefined ? { description } : {}),
       createdBy: userId,
-      members: members
+      members,
     });
 
     await group.save();
@@ -32,7 +45,7 @@ export const createGroup = async (req: AuthRequest, res: Response) => {
 
     res.status(201).send(group);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -77,7 +90,7 @@ export const joinGroup = async (req: AuthRequest, res: Response) => {
       group
     });
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -97,7 +110,7 @@ export const getGroups = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(groups);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -113,8 +126,8 @@ export const getGroupById = async (req: AuthRequest, res: Response) => {
     }
 
     // Verificar si el usuario es miembro o creador del grupo
-    const isMember = group.members.some((m: any) => m._id?.toString() === userId || m.toString() === userId);
-    const isCreator = group.createdBy._id.toString() === userId;
+    const isMember = group.members.some((m: any) => m?._id?.toString() === userId || m?.toString() === userId);
+    const isCreator = group.createdBy?._id?.toString() === userId;
 
     if (!isMember && !isCreator) {
       return res.status(403).send({ message: 'No tienes permiso para ver este grupo' });
@@ -122,7 +135,7 @@ export const getGroupById = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(group);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -150,6 +163,51 @@ export const updateGroup = async (req: AuthRequest, res: Response) => {
 
     // Se guardan también los miembros anteriores: si se les quita del grupo, su puntuación cambia
     const previousMembers = group.members.map((m) => m.toString());
+
+    if (updates.includes('members')) {
+      const rawMembers = req.body.members;
+      if (!Array.isArray(rawMembers) || rawMembers.some((m) => typeof m !== 'string' || !isValidObjectId(m))) {
+        return res.status(400).send({ message: 'Los miembros indicados no son válidos' });
+      }
+
+      const nextMembers = [...new Set(rawMembers.map(String))];
+      if (!nextMembers.includes(group.createdBy.toString())) {
+        return res.status(400).send({ message: 'El creador del grupo no puede ser eliminado de los miembros' });
+      }
+
+      const added = nextMembers.filter((id) => !previousMembers.includes(id));
+      if (added.length > 0) {
+        const existingCount = await User.countDocuments({ _id: { $in: added } });
+        if (existingCount !== added.length) {
+          return res.status(400).send({ message: 'Uno o más miembros indicados no existen' });
+        }
+      }
+
+      const removed = previousMembers.filter((id) => !nextMembers.includes(id));
+      if (removed.length > 0) {
+        const expenses = await Expense.find({ groupId: group._id });
+        const payments = await Payment.find({ groupId: group._id });
+        const balances = calculateBalances(
+          expenses,
+          payments.filter((p) => p.status === 'completed')
+        );
+        const pendingPayments = payments.filter((p) => p.status === 'pending');
+
+        const hasUnsettledMember = removed.some(
+          (id) =>
+            (balances.get(id) ?? 0) !== 0 ||
+            pendingPayments.some((p) => p.payerId.toString() === id || p.receiverId.toString() === id)
+        );
+        if (hasUnsettledMember) {
+          return res.status(409).send({
+            message: 'No se puede quitar a un miembro con cuentas o pagos pendientes',
+          });
+        }
+      }
+
+      req.body.members = nextMembers;
+    }
+
     group.set(req.body);
     await group.save();
     await refreshTrustScores([
@@ -163,7 +221,7 @@ export const updateGroup = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(group);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, { defaultStatus: 400 });
   }
 };
 
@@ -195,6 +253,6 @@ export const deleteGroup = async (req: AuthRequest, res: Response) => {
     await refreshTrustScores(affectedUsers);
     res.status(200).send(group);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };

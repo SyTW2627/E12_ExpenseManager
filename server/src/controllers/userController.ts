@@ -1,5 +1,12 @@
 import type { Response } from 'express';
 import { User } from '../models/user.js';
+import { Group } from '../models/group.js';
+import { Expense } from '../models/expense.js';
+import { Payment } from '../models/payment.js';
+import { Notification } from '../models/notification.js';
+import { calculateBalances } from '../utils/simplifyDebts.js';
+import { refreshTrustScores } from '../utils/trustScore.js';
+import { handleControllerError } from '../utils/handleError.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
 
 export const getUsers = async (req: AuthRequest, res: Response) => {
@@ -25,7 +32,7 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(users);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -38,7 +45,7 @@ export const getMe = async (req: AuthRequest, res: Response) => {
     }
     res.status(200).send(user);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -50,7 +57,7 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
     }
     res.status(200).send(user);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -81,12 +88,19 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     }
     res.status(200).send(user);
   } catch (error) {
-    res.status(400).send(error);
+    handleControllerError(res, error, {
+      defaultStatus: 400,
+      duplicateMessage: 'Ese correo electrónico ya está en uso',
+    });
   }
 };
 
 export const deleteUser = async (req: AuthRequest, res: Response) => {
   const userId = req.user?.id;
+
+  if (!userId) {
+    return res.status(401).send({ message: 'Usuario no autenticado' });
+  }
 
   // Un usuario solo puede eliminar su propia cuenta
   if (req.params.id !== userId) {
@@ -94,13 +108,67 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
   }
 
   try {
-    const user = await User.findByIdAndDelete(req.params.id);
+    const user = await User.findById(userId);
     if (!user) {
       return res.status(404).send({ message: 'Usuario no encontrado' });
     }
-    res.status(200).send(user);
+
+    const hasPendingPayment = await Payment.exists({
+      status: 'pending',
+      $or: [{ payerId: userId }, { receiverId: userId }],
+    });
+    if (hasPendingPayment) {
+      return res.status(409).send({
+        message: 'No puedes eliminar tu cuenta mientras tengas deudas o pagos pendientes',
+      });
+    }
+
+    const groups = await Group.find({
+      $or: [{ members: userId as any }, { createdBy: userId as any }],
+    });
+
+    for (const group of groups) {
+      const expenses = await Expense.find({ groupId: group._id });
+      const completedPayments = await Payment.find({ groupId: group._id, status: 'completed' });
+      const balances = calculateBalances(expenses, completedPayments);
+      if ((balances.get(userId) ?? 0) !== 0) {
+        return res.status(409).send({
+          message: 'No puedes eliminar tu cuenta mientras tengas deudas o pagos pendientes',
+        });
+      }
+    }
+
+    const affectedUsers: string[] = [];
+    for (const group of groups) {
+      const remainingMembers = group.members.filter((m) => m.toString() !== userId);
+      if (remainingMembers.length === 0) {
+        await Expense.deleteMany({ groupId: group._id });
+        await Payment.deleteMany({ groupId: group._id });
+        await Notification.deleteMany({ groupId: group._id });
+        await group.deleteOne();
+      } else {
+        group.members = remainingMembers;
+        if (group.createdBy.toString() === userId) {
+          group.createdBy = remainingMembers[0]!;
+        }
+        await group.save();
+        affectedUsers.push(...remainingMembers.map((m) => m.toString()));
+      }
+    }
+
+    await Notification.deleteMany({ userId });
+    const deletedUser = await User.findByIdAndDelete(userId);
+    if (!deletedUser) {
+      return res.status(404).send({ message: 'Usuario no encontrado' });
+    }
+
+    if (affectedUsers.length > 0) {
+      await refreshTrustScores(affectedUsers);
+    }
+
+    res.status(200).send(deletedUser);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -144,7 +212,7 @@ export const updatePassword = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send({ message: 'Contraseña actualizada correctamente' });
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -193,6 +261,6 @@ export const updateAvatar = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(user);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };

@@ -93,6 +93,21 @@ describe('Controlador expenseController', () => {
       assert.deepEqual(res.body, { message: 'El pagador debe ser miembro del grupo' });
     });
 
+    it('debe devolver 403 si se intenta registrar un gasto a nombre de otro miembro', async () => {
+      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any);
+
+      const req = createMockReq({
+        user: { id: userA },
+        body: { groupId, payerId: userB, concept: 'Cena', amount: 60 },
+      });
+      const res = createMockRes();
+
+      await createExpense(req, res);
+
+      assert.equal(res.statusCode, 403);
+      assert.deepEqual(res.body, { message: 'No puedes registrar un gasto a nombre de otro miembro' });
+    });
+
     it('en modo allOrNothing, debe devolver 403 si payerId es distinto al usuario autenticado', async () => {
       vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any);
 
@@ -666,26 +681,18 @@ describe('Controlador expenseController', () => {
       assert.deepEqual(res.body, { message: 'Todo o nada solo se puede elegir al crear el gasto' });
     });
 
-    it('debe devolver 400 si el nuevo payerId no pertenece al grupo', async () => {
-      vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
-        groupId: new Types.ObjectId(groupId),
-        payerId: new Types.ObjectId(userA),
-        splitMode: 'equal',
-        participants: [{ userId: new Types.ObjectId(userA), share: 100 }],
-      })) as any);
-      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any);
-
+    it('debe devolver 400 si se intenta cambiar el payerId al editar un gasto', async () => {
       const req = createMockReq({
         user: { id: userA },
         params: { id: new Types.ObjectId().toString() },
-        body: { payerId: outsider },
+        body: { payerId: userB },
       });
       const res = createMockRes();
 
       await updateExpense(req, res);
 
       assert.equal(res.statusCode, 400);
-      assert.deepEqual(res.body, { message: 'El nuevo pagador debe pertenecer al grupo' });
+      assert.deepEqual(res.body, { message: 'Actualización no permitida' });
     });
 
     it('debe devolver 400 si participants queda vacío o contiene usuarios fuera del grupo', async () => {
@@ -746,7 +753,7 @@ describe('Controlador expenseController', () => {
       const req = createMockReq({
         user: { id: userA },
         params: { id: new Types.ObjectId().toString() },
-        body: { splitMode: 'equal', payerId: userB },
+        body: { splitMode: 'equal' },
       });
       const res = createMockRes();
 
@@ -885,7 +892,7 @@ describe('Controlador expenseController', () => {
       assert.deepEqual(res.body, { message: 'Gasto no encontrado' });
     });
 
-    it('debe devolver 403 si quien intenta borrar no es el pagador, aunque sea el creador del grupo', async () => {
+    it('debe devolver 403 si quien intenta borrar no es ni el pagador ni el creador del grupo', async () => {
       let deleted = false;
       vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
         groupId: new Types.ObjectId(groupId),
@@ -894,8 +901,34 @@ describe('Controlador expenseController', () => {
           deleted = true;
         },
       })) as any);
+      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any);
 
-      for (const id of [userA, userC]) {
+      const req = createMockReq({
+        user: { id: userC },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await deleteExpense(req, res);
+
+      assert.equal(res.statusCode, 403);
+      assert.deepEqual(res.body, { message: 'Solo quien pagó el gasto o el creador del grupo puede eliminarlo' });
+      assert.equal(deleted, false);
+    });
+
+    it('debe eliminar el gasto y devolver 200 si lo solicita el pagador o el creador del grupo', async () => {
+      vi.spyOn(Group, 'findById').mockImplementation((async () => mockGroup) as any);
+
+      for (const id of [userB, userA]) {
+        let deleted = false;
+        vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
+          groupId: new Types.ObjectId(groupId),
+          payerId: new Types.ObjectId(userB),
+          deleteOne: async () => {
+            deleted = true;
+          },
+        })) as any);
+
         const req = createMockReq({
           user: { id },
           params: { id: new Types.ObjectId().toString() },
@@ -904,32 +937,9 @@ describe('Controlador expenseController', () => {
 
         await deleteExpense(req, res);
 
-        assert.equal(res.statusCode, 403);
-        assert.deepEqual(res.body, { message: 'Solo quien pagó el gasto puede eliminarlo' });
+        assert.equal(res.statusCode, 200);
+        assert.equal(deleted, true);
       }
-      assert.equal(deleted, false);
-    });
-
-    it('debe eliminar el gasto y devolver 200 si lo solicita el pagador', async () => {
-      let deleted = false;
-      vi.spyOn(Expense, 'findById').mockImplementation((async () => ({
-        groupId: new Types.ObjectId(groupId),
-        payerId: new Types.ObjectId(userB),
-        deleteOne: async () => {
-          deleted = true;
-        },
-      })) as any);
-
-      const req = createMockReq({
-        user: { id: userB },
-        params: { id: new Types.ObjectId().toString() },
-      });
-      const res = createMockRes();
-
-      await deleteExpense(req, res);
-
-      assert.equal(res.statusCode, 200);
-      assert.equal(deleted, true);
     });
 
     it('debe devolver 500 si Expense.findById falla al eliminar', async () => {

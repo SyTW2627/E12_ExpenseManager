@@ -9,6 +9,7 @@ import { Group } from '../src/models/group.js';
 import { Expense } from '../src/models/expense.js';
 import { Payment } from '../src/models/payment.js';
 import { Notification } from '../src/models/notification.js';
+import { User } from '../src/models/user.js';
 import {
   createGroup,
   joinGroup,
@@ -53,6 +54,7 @@ describe('Controlador groupController', () => {
     });
 
     it('no debe duplicar createdBy en members si ya venía incluido en el body', async () => {
+      vi.spyOn(User, 'countDocuments').mockResolvedValue(1);
       vi.spyOn(Group.prototype, 'save').mockImplementation((async function (this: any) {
         return this;
       }) as any);
@@ -70,6 +72,24 @@ describe('Controlador groupController', () => {
 
       assert.equal(res.statusCode, 201);
       assert.equal(res.body.members.length, 2);
+    });
+
+    it('debe devolver 400 si se envían miembros inválidos o inexistentes al crear un grupo', async () => {
+      const invalidRes = createMockRes();
+      await createGroup(
+        createMockReq({ user: { id: creatorId }, body: { name: 'Piso', members: ['no-valido'] } }),
+        invalidRes
+      );
+      assert.equal(invalidRes.statusCode, 400);
+
+      vi.spyOn(User, 'countDocuments').mockResolvedValue(0);
+      const missingRes = createMockRes();
+      await createGroup(
+        createMockReq({ user: { id: creatorId }, body: { name: 'Piso', members: [memberId] } }),
+        missingRes
+      );
+      assert.equal(missingRes.statusCode, 400);
+      assert.deepEqual(missingRes.body, { message: 'Uno o más miembros indicados no existen' });
     });
 
     it('debe devolver 400 si falla el guardado del grupo', async () => {
@@ -308,6 +328,29 @@ describe('Controlador groupController', () => {
       assert.equal(res.body.name, 'Grupo del Creador');
     });
 
+    it('debe devolver 200 si el usuario es miembro aunque createdBy haya quedado a null', async () => {
+      vi.spyOn(Group, 'findById').mockImplementation((() => ({
+        populate: () => ({
+          populate: async () => ({
+            name: 'Grupo Huérfano',
+            createdBy: null,
+            members: [{ _id: new Types.ObjectId(memberId) }],
+          }),
+        }),
+      })) as any);
+
+      const req = createMockReq({
+        user: { id: memberId },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await getGroupById(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.name, 'Grupo Huérfano');
+    });
+
     it('debe devolver 500 si Group.findById falla', async () => {
       vi.spyOn(Group, 'findById').mockImplementation((() => {
         throw new Error('DB error');
@@ -430,6 +473,88 @@ describe('Controlador groupController', () => {
       await updateGroup(req, res);
 
       assert.equal(res.statusCode, 400);
+    });
+
+    it('updateGroup debe rechazar eliminar al creador o añadir usuarios inexistentes', async () => {
+      vi.spyOn(Group, 'findById').mockResolvedValue({
+        createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId), new Types.ObjectId(memberId)],
+      } as any);
+
+      const noCreatorRes = createMockRes();
+      await updateGroup(
+        createMockReq({
+          user: { id: creatorId },
+          params: { id: new Types.ObjectId().toString() },
+          body: { members: [memberId] },
+        }),
+        noCreatorRes
+      );
+      assert.equal(noCreatorRes.statusCode, 400);
+
+      vi.spyOn(User, 'countDocuments').mockResolvedValue(0);
+      const missingUserRes = createMockRes();
+      await updateGroup(
+        createMockReq({
+          user: { id: creatorId },
+          params: { id: new Types.ObjectId().toString() },
+          body: { members: [creatorId, memberId, outsiderId] },
+        }),
+        missingUserRes
+      );
+      assert.equal(missingUserRes.statusCode, 400);
+      assert.deepEqual(missingUserRes.body, { message: 'Uno o más miembros indicados no existen' });
+    });
+
+    it('updateGroup debe devolver 409 al quitar un miembro con deudas o pagos pendientes y 200 si está al día', async () => {
+      const groupId = new Types.ObjectId();
+      const mockGroup: any = {
+        _id: groupId,
+        createdBy: new Types.ObjectId(creatorId),
+        members: [new Types.ObjectId(creatorId), new Types.ObjectId(memberId)],
+        set(updates: any) {
+          Object.assign(this, updates);
+        },
+        save: async function () {
+          return this;
+        },
+        populate: async function () {
+          return this;
+        },
+      };
+      vi.spyOn(Group, 'findById').mockResolvedValue(mockGroup);
+
+      vi.spyOn(Expense, 'find').mockResolvedValue([
+        { payerId: creatorId, amount: 20, participants: [{ userId: memberId, share: 100 }] },
+      ] as any);
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+
+      const debtRes = createMockRes();
+      await updateGroup(
+        createMockReq({ user: { id: creatorId }, params: { id: groupId.toString() }, body: { members: [creatorId] } }),
+        debtRes
+      );
+      assert.equal(debtRes.statusCode, 409);
+
+      vi.spyOn(Expense, 'find').mockResolvedValue([]);
+      vi.spyOn(Payment, 'find').mockResolvedValue([
+        { payerId: memberId, receiverId: creatorId, amount: 10, status: 'pending' },
+      ] as any);
+
+      const pendingRes = createMockRes();
+      await updateGroup(
+        createMockReq({ user: { id: creatorId }, params: { id: groupId.toString() }, body: { members: [creatorId] } }),
+        pendingRes
+      );
+      assert.equal(pendingRes.statusCode, 409);
+
+      vi.spyOn(Payment, 'find').mockResolvedValue([]);
+      const okRes = createMockRes();
+      await updateGroup(
+        createMockReq({ user: { id: creatorId }, params: { id: groupId.toString() }, body: { members: [creatorId] } }),
+        okRes
+      );
+      assert.equal(okRes.statusCode, 200);
     });
 
     it('deleteGroup debe devolver 404 si el grupo no existe', async () => {

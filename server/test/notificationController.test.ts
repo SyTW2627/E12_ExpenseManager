@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
 import { Notification } from '../src/models/notification.js';
 import {
+  deleteNotification,
   getNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
@@ -271,6 +272,91 @@ describe('Controlador notificationController', () => {
       await markNotificationAsRead(req, res);
 
       assert.equal(res.statusCode, 500);
+    });
+  });
+
+  describe('deleteNotification', () => {
+    it('debe devolver 400 si el id de la notificación no es un ObjectId válido', async () => {
+      const req = createMockReq({ user: { id: userId }, params: { id: 'id-invalido' } });
+      const res = createMockRes();
+
+      await deleteNotification(req, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.deepEqual(res.body, { message: 'Identificador de notificación inválido' });
+    });
+
+    it('debe devolver 404 si la notificación no existe', async () => {
+      vi.spyOn(Notification, 'findById').mockResolvedValue(null);
+
+      const req = createMockReq({
+        user: { id: userId },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await deleteNotification(req, res);
+
+      assert.equal(res.statusCode, 404);
+      assert.deepEqual(res.body, { message: 'Notificación no encontrada' });
+    });
+
+    it('debe devolver 403 si la notificación pertenece a otro usuario', async () => {
+      vi.spyOn(Notification, 'findById').mockResolvedValue({
+        _id: new Types.ObjectId(),
+        userId: new Types.ObjectId(otherUserId),
+      } as any);
+
+      const req = createMockReq({
+        user: { id: userId },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await deleteNotification(req, res);
+
+      assert.equal(res.statusCode, 403);
+      assert.deepEqual(res.body, { message: 'No tienes permiso para eliminar esta notificación' });
+    });
+
+    it('debe eliminar la notificación propia y devolver 200', async () => {
+      const deleteSpy = vi.fn(async () => ({}));
+      const mockNotification: any = {
+        _id: new Types.ObjectId(),
+        userId: new Types.ObjectId(userId),
+        deleteOne: deleteSpy,
+      };
+      vi.spyOn(Notification, 'findById').mockResolvedValue(mockNotification);
+
+      const req = createMockReq({
+        user: { id: userId },
+        params: { id: mockNotification._id.toString() },
+      });
+      const res = createMockRes();
+
+      await deleteNotification(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(deleteSpy.mock.calls.length, 1);
+      assert.equal(res.body, mockNotification);
+    });
+
+    it('debe devolver 500 si findById lanza un error', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Notification, 'findById').mockImplementation((async () => {
+        throw new Error('DB error');
+      }) as any);
+
+      const req = createMockReq({
+        user: { id: userId },
+        params: { id: new Types.ObjectId().toString() },
+      });
+      const res = createMockRes();
+
+      await deleteNotification(req, res);
+
+      assert.equal(res.statusCode, 500);
+      assert.deepEqual(res.body, { message: 'Error interno del servidor' });
     });
   });
 });

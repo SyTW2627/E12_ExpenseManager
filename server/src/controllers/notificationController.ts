@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { Notification } from '../models/notification.js';
 import type { AuthRequest } from '../middlewares/authMiddleware.js';
+import { handleControllerError } from '../utils/handleError.js';
 
 export const getNotifications = async (req: AuthRequest, res: Response) => {
   try {
@@ -21,7 +22,7 @@ export const getNotifications = async (req: AuthRequest, res: Response) => {
 
     res.status(200).send(notifications);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -40,7 +41,7 @@ export const markAllNotificationsAsRead = async (req: AuthRequest, res: Response
       modifiedCount: result.modifiedCount,
     });
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
   }
 };
 
@@ -71,6 +72,31 @@ export const markNotificationAsRead = async (req: AuthRequest, res: Response) =>
 
     res.status(200).send(notification);
   } catch (error) {
-    res.status(500).send(error);
+    handleControllerError(res, error);
+  }
+};
+
+export const deleteNotification = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    const id = String(req.params.id);
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).send({ message: 'Identificador de notificación inválido' });
+    }
+
+    const notification = await Notification.findById(id);
+    if (!notification) {
+      return res.status(404).send({ message: 'Notificación no encontrada' });
+    }
+
+    if (notification.userId.toString() !== userId) {
+      return res.status(403).send({ message: 'No tienes permiso para eliminar esta notificación' });
+    }
+
+    await notification.deleteOne();
+    res.status(200).send(notification);
+  } catch (error) {
+    handleControllerError(res, error);
   }
 };
